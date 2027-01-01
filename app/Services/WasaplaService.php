@@ -50,6 +50,30 @@ class WasaplaService
     }
 
     /**
+     * Ringkasan konfigurasi bukan rahsia untuk paparan dashboard superadmin.
+     *
+     * @return array{
+     *     demo_mode: bool,
+     *     effective_demo: bool,
+     *     matching_base_url: string,
+     *     paired_domain: string,
+     *     has_api_key: bool,
+     *     has_webhook_secret: bool
+     * }
+     */
+    public function configSummary(): array
+    {
+        return [
+            'demo_mode' => $this->demoMode,
+            'effective_demo' => $this->isDemoMode(),
+            'matching_base_url' => $this->matchingBaseUrl,
+            'paired_domain' => $this->pairedDomain,
+            'has_api_key' => ! empty($this->apiKey),
+            'has_webhook_secret' => ! empty($this->webhookSecret),
+        ];
+    }
+
+    /**
      * Sahkan header X-Bot-Token untuk Inbound Webhook secara selamat (timing-safe).
      */
     public function verifyWebhookToken(?string $token): bool
@@ -363,6 +387,7 @@ class WasaplaService
         }
 
         $url = $this->matchingBaseUrl.'/'.ltrim($path, '/');
+        $startedAt = microtime(true);
 
         try {
             $client = Http::withToken($this->apiKey)
@@ -377,6 +402,7 @@ class WasaplaService
                 ? $client->get($url)
                 : $client->post($url, $payload ?? []);
 
+            $latencyMs = (int) round((microtime(true) - $startedAt) * 1000);
             $status = $response->status();
             $data = $response->json();
 
@@ -386,6 +412,7 @@ class WasaplaService
                     'sent' => true,
                     'demo' => false,
                     'http_code' => $status,
+                    'latency_ms' => $latencyMs,
                     'data' => $data,
                     'error' => null,
                 ];
@@ -403,10 +430,12 @@ class WasaplaService
                 'sent' => false,
                 'demo' => false,
                 'http_code' => $status,
+                'latency_ms' => $latencyMs,
                 'data' => $data,
                 'error' => $errorMessage,
             ];
         } catch (\Throwable $e) {
+            $latencyMs = (int) round((microtime(true) - $startedAt) * 1000);
             Log::error('Wasapla API v2.0 exception', [
                 'path' => $path,
                 'message' => $e->getMessage(),
@@ -417,6 +446,7 @@ class WasaplaService
                 'sent' => false,
                 'demo' => false,
                 'http_code' => 500,
+                'latency_ms' => $latencyMs,
                 'data' => null,
                 'error' => 'Sambungan ke pelayan WhatsApp Wasapla terganggu.',
             ];

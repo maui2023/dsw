@@ -7,6 +7,7 @@ use App\Http\Controllers\MaintenanceTicketController;
 use App\Http\Controllers\PollController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SuperadminRkatController;
+use App\Http\Controllers\SuperadminWasaplaController;
 use App\Http\Controllers\WasaplaWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -74,5 +75,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/superadmin/rkats', [SuperadminRkatController::class, 'index'])->name('superadmin.rkats.index');
         Route::post('/superadmin/rkats', [SuperadminRkatController::class, 'store'])->name('superadmin.rkats.store');
         Route::post('/superadmin/rkats/{rkat}/toggle', [SuperadminRkatController::class, 'toggle'])->name('superadmin.rkats.toggle');
+        Route::post('/superadmin/wasapla/check', [SuperadminWasaplaController::class, 'check'])
+            ->middleware('throttle:20,1')
+            ->name('superadmin.wasapla.check');
+        Route::post('/superadmin/wasapla/test-send', [SuperadminWasaplaController::class, 'testSend'])
+            ->middleware('throttle:10,1')
+            ->name('superadmin.wasapla.test-send');
     });
 });

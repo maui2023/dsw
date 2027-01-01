@@ -54,6 +54,149 @@
         </div>
     </div>
 
+    {{-- Wasapla API v2.0 Status & Test Panel --}}
+    @php
+        $wspCfg = $wasaplaConfig ?? [];
+        $wspCheck = session('wasapla_check');
+        $wspTest = session('wasapla_test_send');
+        $wspEffectiveDemo = (bool) ($wspCfg['effective_demo'] ?? true);
+    @endphp
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base font-bold text-slate-900">Sambungan WhatsApp (Wasapla API v2.0)</h3>
+                    @if($wspEffectiveDemo)
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">MOD DEMO</span>
+                    @else
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">MOD LIVE</span>
+                    @endif
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Semak status sambungan 4-Layer Guard dan hantar mesej ujian terus daripada dashboard superadmin.</p>
+            </div>
+            <form method="POST" action="{{ route('superadmin.wasapla.check') }}">
+                @csrf
+                <button type="submit" class="touch-target inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold transition cursor-pointer">
+                    Semak Sambungan API
+                </button>
+            </form>
+        </div>
+
+        {{-- Non-secret Config Summary --}}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-slate-500 font-medium">Matching Base URL</div>
+                <div class="font-mono text-slate-800 mt-1 break-all">{{ ($wspCfg['matching_base_url'] ?? '') ?: 'Belum ditetapkan' }}</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-slate-500 font-medium">Paired Domain</div>
+                <div class="font-mono text-slate-800 mt-1 break-all">{{ ($wspCfg['paired_domain'] ?? '') ?: 'Belum ditetapkan' }}</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-slate-500 font-medium">API Key Pelanggan</div>
+                <div class="mt-1 font-semibold {{ ($wspCfg['has_api_key'] ?? false) ? 'text-emerald-700' : 'text-rose-700' }}">
+                    {{ ($wspCfg['has_api_key'] ?? false) ? 'Ditetapkan (Bearer)' : 'Belum ditetapkan' }}
+                </div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-slate-500 font-medium">Webhook Secret</div>
+                <div class="mt-1 font-semibold {{ ($wspCfg['has_webhook_secret'] ?? false) ? 'text-emerald-700' : 'text-amber-700' }}">
+                    {{ ($wspCfg['has_webhook_secret'] ?? false) ? 'Ditetapkan (X-Bot-Token)' : 'Belum ditetapkan' }}
+                </div>
+            </div>
+        </div>
+
+        {{-- Check Status Result --}}
+        @if($wspCheck)
+            @php
+                $isConnected = ($wspCheck['success'] ?? false) && ($wspCheck['status'] ?? null) === 'connected';
+                $boxClass = $wspCheck['demo']
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : ($isConnected ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900');
+            @endphp
+            <div class="rounded-xl border p-4 text-sm {{ $boxClass }}">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold">
+                        @if($wspCheck['demo'])
+                            Mod Demo Aktif — Panggilan API sebenar tidak dijalankan.
+                        @elseif($isConnected)
+                            API Bersambung (CONNECTED)
+                        @elseif($wspCheck['success'])
+                            API Bertindak Balas — Status Peranti: {{ strtoupper($wspCheck['status'] ?? 'UNKNOWN') }}
+                        @else
+                            Sambungan API Gagal (HTTP {{ $wspCheck['http_code'] ?? '-' }})
+                        @endif
+                    </div>
+                    <div class="text-xs opacity-80">
+                        Disemak: {{ $wspCheck['checked_at'] ?? '-' }}
+                        @if(! is_null($wspCheck['latency_ms'] ?? null))
+                            &bull; {{ $wspCheck['latency_ms'] }} ms
+                        @endif
+                    </div>
+                </div>
+                @if(! empty($wspCheck['error']))
+                    <p class="text-xs mt-1.5">{{ $wspCheck['error'] }}</p>
+                @elseif(! empty($wspCheck['instance_id']))
+                    <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                        <span>Instance: <strong class="font-mono">{{ $wspCheck['instance_id'] }}</strong></span>
+                        <span>Domain: <strong class="font-mono">{{ $wspCheck['domain'] ?? '-' }}</strong></span>
+                        @if(is_array($wspCheck['stats'] ?? null))
+                            <span>Dihantar: <strong>{{ $wspCheck['stats']['messages_sent'] ?? 0 }}</strong></span>
+                            <span>Diterima: <strong>{{ $wspCheck['stats']['messages_received'] ?? 0 }}</strong></span>
+                            <span>Webhook OK: <strong>{{ $wspCheck['stats']['webhooks_ok'] ?? 0 }}</strong></span>
+                            <span>Webhook Gagal: <strong>{{ $wspCheck['stats']['webhooks_failed'] ?? 0 }}</strong></span>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        {{-- Test Send Result --}}
+        @if($wspTest)
+            @php
+                $testClass = $wspTest['demo']
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : ($wspTest['sent'] ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900');
+            @endphp
+            <div class="rounded-xl border px-4 py-3 text-sm {{ $testClass }}">
+                <div class="font-semibold">
+                    @if($wspTest['demo'])
+                        Ujian Mesej (Mod Demo) disimulasikan ke {{ $wspTest['phone_masked'] }}.
+                    @elseif($wspTest['sent'])
+                        Mesej ujian berjaya dihantar ke {{ $wspTest['phone_masked'] }}
+                        @if(! is_null($wspTest['latency_ms'] ?? null))
+                            ({{ $wspTest['latency_ms'] }} ms)
+                        @endif
+                    @else
+                        Gagal menghantar mesej ujian ke {{ $wspTest['phone_masked'] }}: {{ $wspTest['error'] ?? 'Ralat tidak diketahui.' }}
+                    @endif
+                </div>
+            </div>
+        @endif
+
+        {{-- Test Send Form --}}
+        <form method="POST" action="{{ route('superadmin.wasapla.test-send') }}" class="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            @csrf
+            <div class="md:col-span-4">
+                <label for="test_phone" class="block text-xs font-medium text-slate-700 mb-1">No. WhatsApp Penerima Ujian</label>
+                <input id="test_phone" name="test_phone" type="text" value="{{ old('test_phone') }}" required
+                       placeholder="012-3456789"
+                       class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 outline-none">
+            </div>
+            <div class="md:col-span-5">
+                <label for="test_message" class="block text-xs font-medium text-slate-700 mb-1">Mesej Ujian (Pilihan)</label>
+                <input id="test_message" name="test_message" type="text" value="{{ old('test_message') }}"
+                       placeholder="Biarkan kosong untuk mesej ujian automatik"
+                       class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 outline-none">
+            </div>
+            <div class="md:col-span-3">
+                <button type="submit" class="w-full touch-target rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold py-2 px-4 transition cursor-pointer">
+                    Hantar Mesej Ujian
+                </button>
+            </div>
+        </form>
+    </section>
+
     {{-- Donut Charts Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {{-- Donut 1: Unit Occupancy --}}

@@ -9,6 +9,7 @@ use App\Models\Poll;
 use App\Models\PollVote;
 use App\Models\Rkat;
 use App\Models\Unit;
+use App\Services\WasaplaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -209,6 +210,7 @@ class DashboardController extends Controller
             'rkats' => $rkats,
             'blocks' => $blocks,
             'analytics' => $analytics,
+            'wasaplaConfig' => app(WasaplaService::class)->configSummary(),
             'viewMode' => 'superadmin',
         ]);
     }
