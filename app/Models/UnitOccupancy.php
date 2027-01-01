@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class UnitOccupancy extends Model
+{
+    protected $fillable = [
+        'unit_id',
+        'user_id',
+        'moved_in_at',
+        'moved_out_at',
+        'is_current',
+        'notes',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'moved_in_at' => 'datetime',
+            'moved_out_at' => 'datetime',
+            'is_current' => 'boolean',
+        ];
+    }
+
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}
