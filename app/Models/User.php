@@ -2,31 +2,118 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
+    protected $fillable = [
+        'rkat_id',
+        'role',
+        'name',
+        'email',
+        'password',
+        'military_ic_no',
+        'rank_grade',
+        'phone_e164',
+        'avatar_path',
+        'is_active',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
+    }
+
+    public function rkat(): BelongsTo
+    {
+        return $this->belongsTo(Rkat::class);
+    }
+
+    public function currentOccupancy(): HasOne
+    {
+        return $this->hasOne(UnitOccupancy::class)->where('is_current', true);
+    }
+
+    public function occupancies(): HasMany
+    {
+        return $this->hasMany(UnitOccupancy::class)->latest('moved_in_at');
+    }
+
+    public function managedBlocks(): BelongsToMany
+    {
+        return $this->belongsToMany(Block::class, 'manager_blocks')->withTimestamps();
+    }
+
+    public function familyMembers(): HasMany
+    {
+        return $this->hasMany(FamilyMember::class);
+    }
+
+    public function committeeAssignments(): HasMany
+    {
+        return $this->hasMany(CommitteeAssignment::class)->where('is_active', true);
+    }
+
+    public function maintenanceTickets(): HasMany
+    {
+        return $this->hasMany(MaintenanceTicket::class);
+    }
+
+    public function isSuperadmin(): bool
+    {
+        return $this->role === 'superadmin';
+    }
+
+    public function isAdmin(): bool
+    {
+        return in_array($this->role, ['superadmin', 'admin'], true);
+    }
+
+    public function isManager(): bool
+    {
+        return $this->role === 'manager';
+    }
+
+    public function isStaff(): bool
+    {
+        return in_array($this->role, ['superadmin', 'admin', 'manager'], true);
+    }
+
+    public function canManageBlock(int $blockId): bool
+    {
+        if ($this->isSuperadmin()) {
+            return true;
+        }
+        if ($this->role === 'admin') {
+            return Block::where('id', $blockId)->where('rkat_id', $this->rkat_id)->exists();
+        }
+        if ($this->role === 'manager') {
+            return $this->managedBlocks()->where('blocks.id', $blockId)->exists();
+        }
+        return false;
+    }
+
+    public function currentUnit(): ?Unit
+    {
+        return $this->currentOccupancy?->unit;
     }
 }
