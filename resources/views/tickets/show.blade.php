@@ -4,17 +4,25 @@
 
 @section('content')
 <div class="space-y-6">
+    @php
+        $refNo = 'LK-' . str_pad((string) $ticket->id, 5, '0', STR_PAD_LEFT);
+    @endphp
     <div class="flex flex-wrap items-center justify-between gap-2">
         <a href="{{ route('tickets.index') }}" class="inline-flex items-center text-sm font-semibold text-teal-700 hover:underline">
             &larr; Kembali ke Senarai Laporan
         </a>
-        <a href="{{ route('tickets.print', $ticket) }}" target="_blank" rel="noopener"
-           class="touch-target inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+        <button type="button" id="share-pdf-btn"
+                data-url="{{ route('tickets.pdf', $ticket) }}"
+                data-filename="Laporan-{{ $refNo }}.pdf"
+                data-title="Laporan Kerosakan {{ $refNo }}"
+                data-text="Laporan Kerosakan {{ $refNo }}: {{ $ticket->title }}"
+                onclick="shareTicketPdf(this)"
+                class="touch-target inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold transition cursor-pointer">
             <svg class="w-4 h-4 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13"/>
             </svg>
-            <span>Cetak / PDF</span>
-        </a>
+            <span id="share-pdf-label">Kongsi PDF</span>
+        </button>
     </div>
 
     <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
@@ -129,4 +137,53 @@
         </section>
     @endif
 </div>
+
+<script>
+async function shareTicketPdf(btn) {
+    const label = document.getElementById('share-pdf-label');
+    const url = btn.dataset.url;
+    const filename = btn.dataset.filename || 'laporan.pdf';
+    const title = btn.dataset.title || 'Laporan Kerosakan';
+    const text = btn.dataset.text || title;
+
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const oldText = label ? label.textContent : '';
+    if (label) label.textContent = 'Menjana PDF...';
+
+    try {
+        const res = await fetch(url, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+
+        const blob = await res.blob();
+        const file = new File([blob], filename, { type: 'application/pdf' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+                files: [file],
+                title: title,
+                text: text,
+            });
+            return;
+        }
+
+        // Fallback untuk pelayar desktop: muat turun terus fail PDF
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+    } catch (err) {
+        // Jika pengguna batalkan dialog kongsi, abaikan
+        if (err && err.name === 'AbortError') return;
+        alert('Gagal menjana atau berkongsi fail PDF. Sila cuba lagi.');
+    } finally {
+        btn.disabled = false;
+        if (label) label.textContent = oldText || 'Kongsi PDF';
+    }
+}
+</script>
 @endsection

@@ -7,8 +7,11 @@ use App\Models\MaintenanceTicket;
 use App\Models\TicketAttachment;
 use App\Models\TicketUpdate;
 use App\Services\MediaStorageHelper;
+use Dompdf\Dompdf;
+use Dompdf\Options;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class MaintenanceTicketController extends Controller
@@ -171,6 +174,89 @@ class MaintenanceTicketController extends Controller
         $ticket->load(['rkat', 'block', 'unit', 'user', 'updates.user', 'attachments']);
 
         return view('tickets.print', compact('ticket', 'user'));
+    }
+
+    public function pdf(Request $request, MaintenanceTicket $ticket): Response
+    {
+        $user = $request->user();
+        $this->authorizeTicketAccess($user, $ticket);
+
+        $ticket->load(['rkat', 'block', 'unit', 'user', 'updates.user', 'attachments']);
+
+        $logoDataUri = $this->fileToDataUri(public_path('icons/logo-rkat.png'), public_path('icons'));
+        $publicRoot = storage_path('app/public');
+
+        $embeddedPhotos = [];
+        $imageAttachments = $ticket->attachments->where('file_type', 'image')->values();
+        if ($imageAttachments->isNotEmpty()) {
+            foreach ($imageAttachments as $idx => $att) {
+                $uri = $this->fileToDataUri(storage_path('app/public/' . $att->file_path), $publicRoot);
+                if ($uri) {
+                    $embeddedPhotos[] = [
+                        'src' => $uri,
+                        'caption' => 'Gambar ' . ($idx + 1),
+                    ];
+                }
+            }
+        } elseif ($ticket->photo_path) {
+            $uri = $this->fileToDataUri(storage_path('app/public/' . $ticket->photo_path), $publicRoot);
+            if ($uri) {
+                $embeddedPhotos[] = [
+                    'src' => $uri,
+                    'caption' => 'Gambar 1',
+                ];
+            }
+        }
+
+        $videoAttachment = $ticket->attachments->firstWhere('file_type', 'video');
+        $refNo = 'LK-' . str_pad((string) $ticket->id, 5, '0', STR_PAD_LEFT);
+        $filename = "Laporan-{$refNo}.pdf";
+
+        $html = view('tickets.pdf', compact(
+            'ticket',
+            'logoDataUri',
+            'embeddedPhotos',
+            'videoAttachment'
+        ))->render();
+
+        $options = new Options();
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'DejaVu Sans');
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response($dompdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
+        ]);
+    }
+
+    private function fileToDataUri(string $path, string $allowedRoot): ?string
+    {
+        $realRoot = realpath($allowedRoot);
+        $realPath = realpath($path);
+
+        if (! $realRoot || ! $realPath || ! str_starts_with($realPath, $realRoot . DIRECTORY_SEPARATOR) || ! is_file($realPath)) {
+            return null;
+        }
+
+        $mime = mime_content_type($realPath) ?: 'image/jpeg';
+        if (! str_starts_with($mime, 'image/')) {
+            return null;
+        }
+
+        $contents = file_get_contents($realPath);
+        if ($contents === false) {
+            return null;
+        }
+
+        return 'data:' . $mime . ';base64,' . base64_encode($contents);
     }
 
     private function authorizeTicketAccess($user, MaintenanceTicket $ticket): void
