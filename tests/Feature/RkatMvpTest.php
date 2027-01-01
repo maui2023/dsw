@@ -159,4 +159,43 @@ class RkatMvpTest extends TestCase
         $this->assertFileExists(public_path('icons/icon-192.png'));
         $this->assertFileExists(public_path('icons/icon-512.png'));
     }
+
+    public function test_superadmin_has_analytics_dashboard_and_cannot_create_polls_tickets_or_family(): void
+    {
+        $superadmin = User::where('email', 'superadmin@dsw.test')->first();
+        $this->actingAs($superadmin);
+
+        // Analytics dashboard with donut & bar charts
+        $dash = $this->get(route('dashboard'));
+        $dash->assertOk();
+        $dash->assertSee('Carta Donut: Status Penghunian Unit');
+        $dash->assertSee('Carta Donut: Status Laporan Kerosakan');
+        $dash->assertSee('Graf Bar: Penghunian Mengikut Blok');
+
+        // Profile page has no family section
+        $profile = $this->get(route('profile.show'));
+        $profile->assertOk();
+        $profile->assertDontSee('Senarai Ahli Keluarga');
+
+        // Cannot create poll
+        $this->post(route('polls.store'), [
+            'title' => 'Undian Tidak Sah',
+            'scope_type' => 'all_rkat',
+            'options' => ['Ya', 'Tidak'],
+        ])->assertForbidden();
+
+        // Cannot create maintenance ticket
+        $this->post(route('tickets.store'), [
+            'title' => 'Laporan Tidak Sah',
+            'category' => 'Am',
+            'severity' => 'low',
+            'description' => 'Ujian',
+        ])->assertForbidden();
+
+        // Cannot add family member
+        $this->post(route('profile.family.store'), [
+            'name' => 'Ahli Tidak Sah',
+            'relationship' => 'Anak',
+        ])->assertForbidden();
+    }
 }

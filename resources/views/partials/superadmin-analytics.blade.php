@@ -1,0 +1,239 @@
+@php
+    $uTotal = max(1, $analytics['total_units']);
+    $occPct = round(($analytics['occupied_units'] / $uTotal) * 100, 1);
+    $vacPct = round(($analytics['vacant_units'] / $uTotal) * 100, 1);
+    $mntPct = max(0, 100 - $occPct - $vacPct);
+
+    $tTotal = max(1, $analytics['total_tickets']);
+    $tDonePct = round(($analytics['tickets_completed'] / $tTotal) * 100, 1);
+    $tProgPct = round(($analytics['tickets_in_progress'] / $tTotal) * 100, 1);
+    $tPendPct = round(($analytics['tickets_pending'] / $tTotal) * 100, 1);
+    $tRejPct = max(0, 100 - $tDonePct - $tProgPct - $tPendPct);
+
+    $circ = 2 * M_PI * 54; // r = 54, circumference ~= 339.29
+@endphp
+
+<div class="space-y-6">
+    {{-- Superadmin Hero --}}
+    <div class="rounded-2xl bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white p-5 md:p-6 shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/15 text-xs font-medium mb-2">
+                <span>Paparan Analitik Global</span>
+                <span>&bull;</span>
+                <span>Superadmin</span>
+            </div>
+            <h2 class="text-xl md:text-2xl font-bold">Analitik Keseluruhan RKAT</h2>
+            <p class="text-sm text-teal-100/80 mt-0.5">Pemantauan penghunian unit, laporan kerosakan &amp; penglibatan komuniti merentas semua RKAT.</p>
+        </div>
+        <a href="{{ route('superadmin.rkats.index') }}" class="touch-target inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-sm transition shrink-0">
+            + Urus / Tambah RKAT
+        </a>
+    </div>
+
+    {{-- KPI Cards --}}
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-medium text-slate-500">Jumlah RKAT</div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">{{ $analytics['total_rkats'] }}</div>
+            <div class="text-xs text-emerald-700 mt-1">{{ $analytics['active_rkats'] }} aktif &bull; {{ $analytics['total_blocks'] }} blok</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-medium text-slate-500">Kadar Penghunian</div>
+            <div class="text-2xl font-bold text-teal-700 mt-1">{{ $analytics['occupancy_rate'] }}%</div>
+            <div class="text-xs text-slate-600 mt-1">{{ $analytics['occupied_units'] }} / {{ $analytics['total_units'] }} unit dihuni</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-medium text-slate-500">Laporan Kerosakan</div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">{{ $analytics['total_tickets'] }}</div>
+            <div class="text-xs text-slate-600 mt-1">{{ $analytics['tickets_completed'] }} selesai &bull; {{ $analytics['tickets_in_progress'] + $analytics['tickets_pending'] }} aktif</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-medium text-slate-500">Undian &amp; Penyertaan</div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">{{ $analytics['total_votes'] }}</div>
+            <div class="text-xs text-slate-600 mt-1">{{ $analytics['open_polls'] }} undian dibuka ({{ $analytics['total_polls'] }} jumlah)</div>
+        </div>
+    </div>
+
+    {{-- Donut Charts Grid --}}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {{-- Donut 1: Unit Occupancy --}}
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h3 class="text-base font-bold text-slate-900 mb-4">Carta Donut: Status Penghunian Unit</h3>
+            <div class="flex flex-col sm:flex-row items-center gap-6">
+                <div class="relative w-40 h-40 shrink-0">
+                    <svg viewBox="0 0 140 140" class="w-full h-full -rotate-90" role="img" aria-label="Carta donut penghunian unit">
+                        <circle cx="70" cy="70" r="54" fill="none" stroke="#e2e8f0" stroke-width="18"/>
+                        @if($analytics['total_units'] > 0)
+                            {{-- Occupied --}}
+                            <circle cx="70" cy="70" r="54" fill="none" stroke="#0d9488" stroke-width="18"
+                                    stroke-dasharray="{{ ($occPct / 100) * $circ }} {{ $circ }}"
+                                    stroke-dashoffset="0"/>
+                            {{-- Vacant --}}
+                            <circle cx="70" cy="70" r="54" fill="none" stroke="#f59e0b" stroke-width="18"
+                                    stroke-dasharray="{{ ($vacPct / 100) * $circ }} {{ $circ }}"
+                                    stroke-dashoffset="-{{ ($occPct / 100) * $circ }}"/>
+                        @endif
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span class="text-2xl font-bold text-slate-900">{{ $analytics['total_units'] }}</span>
+                        <span class="text-[11px] text-slate-500">Jumlah Unit</span>
+                    </div>
+                </div>
+
+                <div class="flex-1 w-full space-y-2.5 text-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-2 text-slate-700">
+                            <span class="w-3 h-3 rounded-full bg-teal-600"></span> Dihuni
+                        </span>
+                        <span class="font-bold text-slate-900">{{ $analytics['occupied_units'] }} ({{ $occPct }}%)</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-2 text-slate-700">
+                            <span class="w-3 h-3 rounded-full bg-amber-500"></span> RUMAH KOSONG
+                        </span>
+                        <span class="font-bold text-slate-900">{{ $analytics['vacant_units'] }} ({{ $vacPct }}%)</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-2 text-slate-700">
+                            <span class="w-3 h-3 rounded-full bg-slate-300"></span> Lain-lain
+                        </span>
+                        <span class="font-bold text-slate-900">{{ $analytics['maintenance_units'] }}</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        {{-- Donut 2: Maintenance Tickets Status --}}
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h3 class="text-base font-bold text-slate-900 mb-4">Carta Donut: Status Laporan Kerosakan</h3>
+            <div class="flex flex-col sm:flex-row items-center gap-6">
+                <div class="relative w-40 h-40 shrink-0">
+                    <svg viewBox="0 0 140 140" class="w-full h-full -rotate-90" role="img" aria-label="Carta donut status kerosakan">
+                        <circle cx="70" cy="70" r="54" fill="none" stroke="#e2e8f0" stroke-width="18"/>
+                        @if($analytics['total_tickets'] > 0)
+                            @php $off = 0; @endphp
+                            <circle cx="70" cy="70" r="54" fill="none" stroke="#10b981" stroke-width="18"
+                                    stroke-dasharray="{{ ($tDonePct / 100) * $circ }} {{ $circ }}"
+                                    stroke-dashoffset="-{{ $off }}"/>
+                            @php $off += ($tDonePct / 100) * $circ; @endphp
+                            <circle cx="70" cy="70" r="54" fill="none" stroke="#3b82f6" stroke-width="18"
+                                    stroke-dasharray="{{ ($tProgPct / 100) * $circ }} {{ $circ }}"
+                                    stroke-dashoffset="-{{ $off }}"/>
+                            @php $off += ($tProgPct / 100) * $circ; @endphp
+                            <circle cx="70" cy="70" r="54" fill="none" stroke="#f59e0b" stroke-width="18"
+                                    stroke-dasharray="{{ ($tPendPct / 100) * $circ }} {{ $circ }}"
+                                    stroke-dashoffset="-{{ $off }}"/>
+                            @php $off += ($tPendPct / 100) * $circ; @endphp
+                            <circle cx="70" cy="70" r="54" fill="none" stroke="#ef4444" stroke-width="18"
+                                    stroke-dasharray="{{ ($tRejPct / 100) * $circ }} {{ $circ }}"
+                                    stroke-dashoffset="-{{ $off }}"/>
+                        @endif
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span class="text-2xl font-bold text-slate-900">{{ $analytics['total_tickets'] }}</span>
+                        <span class="text-[11px] text-slate-500">Laporan</span>
+                    </div>
+                </div>
+
+                <div class="flex-1 w-full space-y-2.5 text-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-2 text-slate-700"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> Selesai</span>
+                        <span class="font-bold text-slate-900">{{ $analytics['tickets_completed'] }}</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-2 text-slate-700"><span class="w-3 h-3 rounded-full bg-blue-500"></span> Dalam Tindakan</span>
+                        <span class="font-bold text-slate-900">{{ $analytics['tickets_in_progress'] }}</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-2 text-slate-700"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Baharu / Disemak</span>
+                        <span class="font-bold text-slate-900">{{ $analytics['tickets_pending'] }}</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-2 text-slate-700"><span class="w-3 h-3 rounded-full bg-rose-500"></span> Ditolak</span>
+                        <span class="font-bold text-slate-900">{{ $analytics['tickets_rejected'] }}</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    {{-- Bar Chart: Block Occupancy (A-J) --}}
+    @if($rkat)
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Graf Bar: Penghunian Mengikut Blok ({{ $rkat->name }})</h3>
+                    <p class="text-xs text-slate-500">Perbandingan unit dihuni dan kosong bagi Blok A–J.</p>
+                </div>
+                <a href="{{ route('blocks.index', ['rkat_id' => $rkat->id]) }}" class="text-xs font-semibold text-teal-700 hover:underline">Lihat Blok &rarr;</a>
+            </div>
+
+            <div class="space-y-3">
+                @foreach($blocks as $blk)
+                    @php
+                        $bTotal = max(1, $blk->units_count);
+                        $bOccPct = $blk->units_count > 0 ? round(($blk->occupied_units_count / $bTotal) * 100) : 0;
+                        $bVacPct = $blk->units_count > 0 ? round(($blk->vacant_units_count / $bTotal) * 100) : 0;
+                    @endphp
+                    <div class="grid grid-cols-12 items-center gap-3 text-xs">
+                        <div class="col-span-3 sm:col-span-2 font-semibold text-slate-800">{{ $blk->name }}</div>
+                        <div class="col-span-6 sm:col-span-8">
+                            <div class="w-full h-4 rounded-full bg-slate-100 overflow-hidden flex">
+                                @if($blk->units_count > 0)
+                                    <div class="bg-teal-600 h-full" style="width: {{ $bOccPct }}%" title="Dihuni: {{ $blk->occupied_units_count }}"></div>
+                                    <div class="bg-amber-400 h-full" style="width: {{ $bVacPct }}%" title="Kosong: {{ $blk->vacant_units_count }}"></div>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="col-span-3 sm:col-span-2 text-right font-medium text-slate-600">
+                            @if($blk->units_count > 0)
+                                {{ $blk->occupied_units_count }}/{{ $blk->units_count }}
+                            @else
+                                <span class="text-slate-400">Kosong</span>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    {{-- RKAT Comparison Table --}}
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <h3 class="text-base font-bold text-slate-900 mb-3">Ringkasan Semua RKAT</h3>
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Jadual ringkasan RKAT">
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs uppercase text-slate-500 border-b border-slate-200">
+                    <tr>
+                        <th class="py-2.5 pr-4">Nama RKAT</th>
+                        <th class="py-2.5 px-3">Blok</th>
+                        <th class="py-2.5 px-3">Unit Dihuni</th>
+                        <th class="py-2.5 px-3">Kerosakan</th>
+                        <th class="py-2.5 px-3">Undian</th>
+                        <th class="py-2.5 pl-3 text-right">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach($rkats as $item)
+                        @php
+                            $rUnits = $item->blocks->sum('units_count');
+                            $rOcc = $item->blocks->sum('occupied_units_count');
+                        @endphp
+                        <tr>
+                            <td class="py-3 pr-4 font-semibold text-slate-900">{{ $item->name }}</td>
+                            <td class="py-3 px-3">{{ $item->blocks_count }}</td>
+                            <td class="py-3 px-3">{{ $rOcc }} / {{ $rUnits }}</td>
+                            <td class="py-3 px-3">{{ $item->maintenance_tickets_count }}</td>
+                            <td class="py-3 px-3">{{ $item->polls_count }}</td>
+                            <td class="py-3 pl-3 text-right">
+                                <span class="px-2 py-0.5 rounded-full text-xs font-semibold {{ $item->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600' }}">
+                                    {{ $item->is_active ? 'Aktif' : 'Tidak Aktif' }}
+                                </span>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>

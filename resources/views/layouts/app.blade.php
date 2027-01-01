@@ -33,7 +33,7 @@
             <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('dashboard') ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800' }}">
                 <svg class="w-5 h-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                <span>Utama</span>
+                <span>{{ auth()->user()->isSuperadmin() ? 'Analitik Global' : 'Utama' }}</span>
             </a>
 
             <a href="{{ route('polls.index') }}" @if(request()->routeIs('polls.*')) aria-current="page" @endif
@@ -45,13 +45,13 @@
             <a href="{{ route('tickets.index') }}" @if(request()->routeIs('tickets.*')) aria-current="page" @endif
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('tickets.*') ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800' }}">
                 <svg class="w-5 h-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                <span>Lapor Kerosakan</span>
+                <span>{{ auth()->user()->isSuperadmin() ? 'Pantau Kerosakan' : 'Lapor Kerosakan' }}</span>
             </a>
 
             <a href="{{ route('profile.show') }}" @if(request()->routeIs('profile.*')) aria-current="page" @endif
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('profile.*') ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800' }}">
                 <svg class="w-5 h-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                <span>Profil &amp; Keluarga</span>
+                <span>{{ auth()->user()->isSuperadmin() ? 'Profil Saya' : 'Profil & Keluarga' }}</span>
             </a>
 
             @if(auth()->user()->isStaff())
@@ -95,9 +95,6 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <button id="pwa-install-btn" type="button" class="hidden touch-target px-3 py-1.5 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold hover:bg-teal-100 cursor-pointer">
-                    + Pasang App
-                </button>
                 <form method="POST" action="{{ route('logout') }}" class="md:hidden">
                     @csrf
                     <button type="submit" class="touch-target px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">
@@ -170,6 +167,28 @@
     @yield('content')
 @endauth
 
+{{-- PWA Install Popup (only shown when not installed and not dismissed) --}}
+<div id="pwa-install-popup" role="dialog" aria-label="Pasang Aplikasi" class="hidden fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto md:w-88 z-50 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-4">
+    <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-sm shrink-0">DSW</div>
+        <div class="flex-1 min-w-0">
+            <div class="font-bold text-sm">Pasang Aplikasi Desa Setia Wira</div>
+            <p class="text-xs text-slate-300 mt-0.5">Akses lebih pantas terus dari skrin utama telefon anda.</p>
+            <div class="mt-3 flex items-center gap-2">
+                <button id="pwa-install-confirm" type="button" class="touch-target px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer">
+                    Pasang Sekarang
+                </button>
+                <button id="pwa-install-dismiss" type="button" class="touch-target px-3 py-1.5 rounded-lg text-slate-300 hover:text-white text-xs cursor-pointer">
+                    Nanti
+                </button>
+            </div>
+        </div>
+        <button id="pwa-install-close" type="button" aria-label="Tutup" class="touch-target -mt-1 -mr-1 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer">
+            ✕
+        </button>
+    </div>
+</div>
+
 <script>
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -177,22 +196,48 @@ if ('serviceWorker' in navigator) {
     });
 }
 
-let deferredPrompt = null;
-const installBtn = document.getElementById('pwa-install-btn');
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    if (installBtn) {
-        installBtn.classList.remove('hidden');
-        installBtn.addEventListener('click', async () => {
+(function () {
+    const popup = document.getElementById('pwa-install-popup');
+    const confirmBtn = document.getElementById('pwa-install-confirm');
+    const dismissBtn = document.getElementById('pwa-install-dismiss');
+    const closeBtn = document.getElementById('pwa-install-close');
+    const DISMISS_KEY = 'dsw_pwa_dismissed';
+
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (isStandalone || localStorage.getItem(DISMISS_KEY) === '1' || !popup) {
+        return;
+    }
+
+    let deferredPrompt = null;
+
+    function hidePopup(persist) {
+        popup.classList.add('hidden');
+        if (persist) {
+            localStorage.setItem(DISMISS_KEY, '1');
+        }
+    }
+
+    dismissBtn?.addEventListener('click', () => hidePopup(true));
+    closeBtn?.addEventListener('click', () => hidePopup(true));
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        popup.classList.remove('hidden');
+
+        confirmBtn?.addEventListener('click', async () => {
             if (!deferredPrompt) return;
             deferredPrompt.prompt();
             await deferredPrompt.userChoice;
             deferredPrompt = null;
-            installBtn.classList.add('hidden');
+            hidePopup(false);
         }, { once: true });
-    }
-});
+    });
+
+    window.addEventListener('appinstalled', () => {
+        hidePopup(false);
+    });
+})();
 </script>
 </body>
 </html>

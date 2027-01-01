@@ -58,6 +58,7 @@ class ProfileController extends Controller
     public function storeFamily(Request $request): RedirectResponse
     {
         $user = $request->user();
+        abort_if($user->isSuperadmin(), 403, 'Profil Superadmin tidak mempunyai profil keluarga.');
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'relationship' => ['required', 'string', 'max:50'],
@@ -81,6 +82,7 @@ class ProfileController extends Controller
 
     public function destroyFamily(Request $request, FamilyMember $familyMember): RedirectResponse
     {
+        abort_if($request->user()->isSuperadmin(), 403);
         abort_unless($familyMember->user_id === $request->user()->id, 403);
         $familyMember->delete();
 

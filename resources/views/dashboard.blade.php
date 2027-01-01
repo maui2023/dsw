@@ -1,8 +1,11 @@
 @extends('layouts.app')
-@section('title', 'Utama — ' . ($rkat->name ?? 'RKAT Desa Setia Wira'))
-@section('page_title', $rkat->name ?? 'Desa Setia Wira')
+@section('title', $user->isSuperadmin() ? 'Analitik Global — Superadmin' : 'Utama — ' . ($rkat->name ?? 'RKAT Desa Setia Wira'))
+@section('page_title', $user->isSuperadmin() ? 'Analitik Global' : ($rkat->name ?? 'Desa Setia Wira'))
 
 @section('content')
+@if($user->isSuperadmin())
+    @include('partials.superadmin-analytics')
+@else
 <div class="space-y-6">
     {{-- Hero / Resident Identity Card --}}
     <div class="rounded-2xl bg-gradient-to-r from-teal-700 to-slate-900 text-white p-5 md:p-6 shadow-md">
@@ -146,4 +149,5 @@
         </section>
     @endif
 </div>
+@endif
 @endsection

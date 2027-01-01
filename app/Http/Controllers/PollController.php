@@ -19,7 +19,7 @@ class PollController extends Controller
         $rkatId = $user->rkat_id;
         $unit = $user->currentOccupancy?->unit;
 
-        $polls = Poll::where('rkat_id', $rkatId)
+        $polls = Poll::when(! $user->isSuperadmin(), fn ($q) => $q->where('rkat_id', $rkatId))
             ->when($user->role === 'member' && $unit, function ($q) use ($unit) {
                 $q->where(function ($sub) use ($unit) {
                     $sub->where('block_id', $unit->block_id)->orWhereNull('block_id');
@@ -48,7 +48,7 @@ class PollController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->isStaff(), 403);
+        abort_unless(in_array($user->role, ['admin', 'manager'], true), 403, 'Superadmin hanya melihat analitik dan tidak mencipta undian.');
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:200'],
@@ -93,7 +93,8 @@ class PollController extends Controller
     public function vote(Request $request, Poll $poll): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($poll->rkat_id === $user->rkat_id || $user->isSuperadmin(), 403);
+        abort_if($user->isSuperadmin(), 403, 'Superadmin tidak mengundi.');
+        abort_unless($poll->rkat_id === $user->rkat_id, 403);
 
         if (! $poll->isOpen()) {
             return back()->withErrors(['poll' => 'Undian ini telah ditutup.']);
@@ -149,7 +150,7 @@ class PollController extends Controller
     public function close(Request $request, Poll $poll): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->isStaff(), 403);
+        abort_unless(in_array($user->role, ['admin', 'manager'], true), 403);
         if ($poll->block_id && ! $user->canManageBlock($poll->block_id)) {
             abort(403);
         }

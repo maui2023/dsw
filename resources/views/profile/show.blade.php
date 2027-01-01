@@ -54,7 +54,8 @@
         </form>
     </section>
 
-    {{-- Family Members --}}
+    {{-- Family Members (Hidden for Superadmin) --}}
+    @if(!$user->isSuperadmin())
     <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
         <h3 class="text-base font-bold text-slate-900">Senarai Ahli Keluarga / Tanggungan</h3>
 
@@ -96,5 +97,6 @@
             @endforelse
         </div>
     </section>
+    @endif
 </div>
 @endsection

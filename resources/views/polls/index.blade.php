@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="space-y-6">
-    @if($user->isStaff())
+    @if(in_array($user->role, ['admin', 'manager'], true))
         <details class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
             <summary class="font-bold text-slate-900 cursor-pointer touch-target flex items-center justify-between">
                 <span>+ Cipta Undian Baharu</span>
@@ -95,7 +95,7 @@
                     <p class="text-sm text-slate-600 mb-4">{{ $poll->description }}</p>
                 @endif
 
-                @if($poll->isOpen() && !$hasVoted)
+                @if($poll->isOpen() && !$hasVoted && !$user->isSuperadmin())
                     <form method="POST" action="{{ route('polls.vote', $poll) }}" class="space-y-2.5">
                         @csrf
                         @foreach($poll->options as $opt)
@@ -134,7 +134,7 @@
                     </div>
                 @endif
 
-                @if($user->isStaff() && $poll->isOpen())
+                @if(in_array($user->role, ['admin', 'manager'], true) && $poll->isOpen())
                     <form method="POST" action="{{ route('polls.close', $poll) }}" class="mt-4 pt-3 border-t border-slate-100">
                         @csrf
                         <button type="submit" class="text-xs font-semibold text-rose-700 hover:underline cursor-pointer">Tutup Undian Ini</button>

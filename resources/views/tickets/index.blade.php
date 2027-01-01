@@ -4,8 +4,9 @@
 
 @section('content')
 <div class="space-y-6">
-    {{-- Submit New Ticket --}}
-    <details class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs" open>
+    {{-- Submit New Ticket (Not for Superadmin) --}}
+    @if(!$user->isSuperadmin())
+        <details class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs" open>
         <summary class="font-bold text-slate-900 cursor-pointer touch-target flex items-center justify-between">
             <span>+ Hantar Laporan Kerosakan Baharu</span>
             @if($currentUnit)
@@ -77,6 +78,7 @@
             </button>
         </form>
     </details>
+    @endif
 
     {{-- Tickets List --}}
     <div class="space-y-3">

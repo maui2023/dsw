@@ -131,7 +131,7 @@ Sistem ini ialah aplikasi SaaS pengurusan perumahan/kuarters (termasuk RKAT) yan
 
 | Peranan | Skop Akses | Keupayaan Utama |
 | :--- | :--- | :--- |
-| **Superadmin** | Semua tenant / seluruh sistem | Urus organisasi/kawasan perumahan, langganan SaaS, semua blok, semua admin & pengurus, audit log global, tetapan wasapla.org. |
+| **Superadmin** | Semua tenant / seluruh sistem | Lihat **papan pemuka analitik global** (carta donut penghunian & kerosakan, graf bar blok), urus/tambah RKAT lain, lihat senarai blok & pantau sistem. *Tidak* mencipta undian, *tidak* menghantar laporan kerosakan, dan profil peribadi sahaja (tiada profil keluarga). |
 | **Admin** | Semua blok dalam kawasan yang diurus | Urus semua blok, lantik/tukar pengurus blok, import Excel penghuni, pantau semua undian & laporan kerosakan, tetapan jawatan AJK lalai. |
 | **Pengurus (Block Manager)** | Blok yang ditugaskan sahaja | Urus keluar masuk penghuni (check-in/check-out/pemilikan), kemas kini status `RUMAH KOSONG`, pantau laporan kerosakan & undian blok sendiri. |
 | **Ahli / Penghuni (AJK)** | Unit & blok sendiri | Log masuk OTP, kemas kini profil (gambar, ahli keluarga), mengundi dalam undian yang layak, hantar & pantau status laporan kerosakan. |

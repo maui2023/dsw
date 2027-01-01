@@ -14,8 +14,8 @@ class MaintenanceTicketController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $query = MaintenanceTicket::where('rkat_id', $user->rkat_id)
-            ->with(['block', 'unit', 'user'])
+        $query = MaintenanceTicket::when(! $user->isSuperadmin(), fn ($q) => $q->where('rkat_id', $user->rkat_id))
+            ->with(['block', 'unit', 'user', 'rkat'])
             ->latest();
 
         if ($user->role === 'member') {
@@ -35,6 +35,7 @@ class MaintenanceTicketController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
+        abort_if($user->isSuperadmin(), 403, 'Superadmin bukan penghuni dan tidak mencipta laporan kerosakan.');
         $currentUnit = $user->currentOccupancy?->unit;
 
         $validated = $request->validate([
