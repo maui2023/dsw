@@ -26,6 +26,7 @@ class User extends Authenticatable
         'rank_grade',
         'phone_e164',
         'avatar_path',
+        'avatar_updated_at',
         'is_active',
     ];
 
@@ -38,6 +39,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'avatar_updated_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
         ];
@@ -134,6 +136,40 @@ class User extends Authenticatable
     public function isResident(): bool
     {
         return $this->currentOccupancy()->exists();
+    }
+
+    public function ownPhotoExpired(): bool
+    {
+        if (! $this->avatar_path || ! $this->avatar_updated_at) {
+            return true;
+        }
+        return $this->avatar_updated_at->lt(now()->subMonths(6));
+    }
+
+    public function photoExpiresAt()
+    {
+        return $this->avatar_updated_at?->copy()->addMonths(6);
+    }
+
+    public function familyPhotosExpiredCount(): int
+    {
+        return $this->familyMembers()
+            ->get()
+            ->filter(fn (FamilyMember $m) => $m->needsPhotoRenewal())
+            ->count();
+    }
+
+    public function needsPhotoRenewal(): bool
+    {
+        if ($this->role !== 'member') {
+            return false;
+        }
+
+        if ($this->ownPhotoExpired()) {
+            return true;
+        }
+
+        return $this->familyPhotosExpiredCount() > 0;
     }
 
     public function managedBlockIds(): array

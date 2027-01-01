@@ -22,7 +22,9 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [OtpAuthController::class, 'logout'])->name('logout');
 
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])
+        ->middleware('photo.fresh')
+        ->name('dashboard');
     Route::post('/mode/switch', [DashboardController::class, 'switchMode'])->name('mode.switch');
 
     // Polls
@@ -41,6 +43,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::post('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/family', [ProfileController::class, 'storeFamily'])->name('profile.family.store');
+    Route::post('/profile/family/{familyMember}/photo', [ProfileController::class, 'updateFamilyPhoto'])->name('profile.family.photo');
     Route::delete('/profile/family/{familyMember}', [ProfileController::class, 'destroyFamily'])->name('profile.family.destroy');
 
     // Block Management (Superadmin, Admin, Manager)

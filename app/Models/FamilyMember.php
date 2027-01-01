@@ -15,7 +15,29 @@ class FamilyMember extends Model
         'age',
         'phone_e164',
         'notes',
+        'photo_path',
+        'photo_updated_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'photo_updated_at' => 'datetime',
+        ];
+    }
+
+    public function needsPhotoRenewal(): bool
+    {
+        if (! $this->photo_path || ! $this->photo_updated_at) {
+            return true;
+        }
+        return $this->photo_updated_at->lt(now()->subMonths(6));
+    }
+
+    public function photoExpiresAt()
+    {
+        return $this->photo_updated_at?->copy()->addMonths(6);
+    }
 
     public function user(): BelongsTo
     {

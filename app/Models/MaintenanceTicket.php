@@ -56,6 +56,11 @@ class MaintenanceTicket extends Model
         return $this->hasMany(TicketUpdate::class)->oldest();
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(TicketAttachment::class);
+    }
+
     public function statusLabel(): string
     {
         return self::STATUS_LABELS[$this->status] ?? ucfirst($this->status);
