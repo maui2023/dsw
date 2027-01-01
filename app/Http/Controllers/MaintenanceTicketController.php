@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Block;
 use App\Models\MaintenanceTicket;
+use App\Models\TicketAttachment;
 use App\Models\TicketUpdate;
+use App\Services\MediaStorageHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -47,8 +49,35 @@ class MaintenanceTicketController extends Controller
             'location_detail' => ['nullable', 'string', 'max:200'],
             'severity' => ['required', 'in:low,medium,high,urgent'],
             'description' => ['required', 'string', 'max:2000'],
-            'photo' => ['nullable', 'image', 'max:4096'],
+            'photo' => ['nullable', 'image', 'max:5120'],
+            'photos' => ['nullable', 'array', 'max:5'],
+            'photos.*' => ['image', 'max:5120'],
+            'captured_photos' => ['nullable', 'array', 'max:5'],
+            'captured_photos.*' => ['nullable', 'string'],
+            'video' => ['nullable', 'file', 'mimes:mp4,webm,mov,qt,m4v', 'max:30720'],
+            'video_duration' => ['nullable', 'numeric', 'max:60'],
+        ], [
+            'photos.max' => 'Maksimum 5 gambar sahaja dibenarkan bagi setiap laporan.',
+            'captured_photos.max' => 'Maksimum 5 gambar sahaja dibenarkan bagi setiap laporan.',
+            'video.max' => 'Saiz video selepas mampatan mestilah tidak melebihi 30MB.',
+            'video.mimes' => 'Format video yang disokong: MP4, WebM atau MOV.',
+            'video_duration.max' => 'Tempoh video mestilah tidak melebihi 60 saat sahaja.',
         ]);
+
+        // Combined image count check (max 5 total)
+        $uploadedPhotos = $request->file('photos', []);
+        if (! is_array($uploadedPhotos)) {
+            $uploadedPhotos = [];
+        }
+        if ($request->hasFile('photo')) {
+            $uploadedPhotos[] = $request->file('photo');
+        }
+        $capturedPhotos = array_values(array_filter($validated['captured_photos'] ?? []));
+        if (count($uploadedPhotos) + count($capturedPhotos) > 5) {
+            return back()->withInput()->withErrors([
+                'photos' => 'Jumlah keseluruhan gambar tidak boleh melebihi 5 keping.',
+            ]);
+        }
 
         $blockId = $currentUnit?->block_id ?? $validated['block_id'];
         if (! $blockId) {
@@ -56,9 +85,24 @@ class MaintenanceTicketController extends Controller
         }
         abort_unless(Block::where('id', $blockId)->where('rkat_id', $user->rkat_id)->exists(), 403, 'Blok tidak sah untuk RKAT anda.');
 
-        $photoPath = null;
-        if ($request->hasFile('photo')) {
-            $photoPath = $request->file('photo')->store('tickets', 'public');
+        $storedImages = [];
+        foreach ($uploadedPhotos as $file) {
+            $path = $file->store('tickets', 'public');
+            $storedImages[] = [
+                'file_path' => $path,
+                'original_name' => $file->getClientOriginalName(),
+                'size_bytes' => $file->getSize(),
+            ];
+        }
+        foreach ($capturedPhotos as $idx => $dataUrl) {
+            $path = MediaStorageHelper::storeBase64Image($dataUrl, 'tickets');
+            if ($path) {
+                $storedImages[] = [
+                    'file_path' => $path,
+                    'original_name' => 'kamera-' . ($idx + 1) . '.jpg',
+                    'size_bytes' => null,
+                ];
+            }
         }
 
         $ticket = MaintenanceTicket::create([
@@ -72,8 +116,31 @@ class MaintenanceTicketController extends Controller
             'severity' => $validated['severity'],
             'description' => $validated['description'],
             'status' => 'submitted',
-            'photo_path' => $photoPath,
+            'photo_path' => $storedImages[0]['file_path'] ?? null,
         ]);
+
+        foreach ($storedImages as $img) {
+            TicketAttachment::create([
+                'maintenance_ticket_id' => $ticket->id,
+                'file_type' => 'image',
+                'file_path' => $img['file_path'],
+                'original_name' => $img['original_name'],
+                'size_bytes' => $img['size_bytes'],
+            ]);
+        }
+
+        if ($request->hasFile('video')) {
+            $videoFile = $request->file('video');
+            $videoPath = $videoFile->store('tickets/videos', 'public');
+            TicketAttachment::create([
+                'maintenance_ticket_id' => $ticket->id,
+                'file_type' => 'video',
+                'file_path' => $videoPath,
+                'original_name' => $videoFile->getClientOriginalName(),
+                'size_bytes' => $videoFile->getSize(),
+                'duration_seconds' => isset($validated['video_duration']) ? (int) ceil((float) $validated['video_duration']) : null,
+            ]);
+        }
 
         TicketUpdate::create([
             'maintenance_ticket_id' => $ticket->id,
@@ -99,7 +166,7 @@ class MaintenanceTicketController extends Controller
             abort(403);
         }
 
-        $ticket->load(['block', 'unit', 'user', 'updates.user']);
+        $ticket->load(['block', 'unit', 'user', 'updates.user', 'attachments']);
 
         return view('tickets.show', compact('ticket', 'user'));
     }

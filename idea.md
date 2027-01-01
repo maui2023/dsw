@@ -168,13 +168,18 @@ Sistem ini ialah aplikasi SaaS pengurusan perumahan/kuarters (termasuk RKAT) yan
   * **AJK / Pemegang Jawatan Tertentu** (contoh: hanya *Ketua Blok* & *Bendahari Kutipan*, atau senarai pengguna terpilih).
 * **Jenis Undian:** Pilihan tunggal, berbilang pilihan, atau setuju/tidak setuju; tarikh tutup; opsyen undi sulit (*anonymous*) vs terbuka; cegah undi berganda per unit/pengguna.
 
-### 3.5 Profil Penghuni & Ahli Keluarga
-* Kemas kini gambar profil (disimpan di `storage/app/public` atau S3-compatible).
+### 3.5 Profil Penghuni, Selfie 6 Bulan & Ahli Keluarga
+* Kemas kini gambar profil melalui **upload fail atau snap kamera (selfie)** (disimpan di `storage/app/public`).
+* **Polisi Pembaharuan 6 Bulan (Wajib):** Setiap penghuni dan ahli keluarga berdaftar wajib memperbaharui gambar selfie setiap **6 bulan**. Jika gambar tiada atau telah tamat tempoh, penghuni akan dihalang daripada mengakses papan pemuka dan diarahkan terus ke halaman Profil untuk mengemas kini gambar.
 * Medan tambahan: No. Tentera/MyKad, Pangkat/Gred (boleh disembunyikan/dikunci jika dikawal pentadbir).
-* **Ahli Keluarga (`family_members`):** Nama, hubungan (pasangan, anak, ibu bapa, tanggungan), umur/DOB, no. telefon (opsyenal), catatan.
+* **Ahli Keluarga (`family_members`):** Nama, hubungan (pasangan, anak, ibu bapa, tanggungan), umur/DOB, no. telefon (opsyenal), catatan, serta gambar selfie (pembaharuan setiap 6 bulan).
 
 ### 3.6 Laporan Kerosakan & Jejak Status (Timeline)
-* Penghuni menghantar laporan (tajuk, kategori, lokasi/unit, tahap keterukan, muat naik foto).
+* Penghuni menghantar laporan (tajuk, kategori, lokasi/unit, tahap keterukan).
+* **Lampiran Media Laporan:**
+  * Fungsi **kamera (snap gambar)** dan muat naik fail.
+  * Had maksimum **5 gambar** setiap laporan.
+  * Had maksimum **1 video** (mampatan/semakan saiz, had tempoh **60 saat sahaja**).
 * **Aliran Status (*Workflow*):** `submitted` → `reviewed` → `in_progress` → `pending_parts` → `completed` (atau `rejected`).
 * **Jejak Audit (`ticket_logs`):** Setiap perubahan status, catatan tindakan, dan foto bukti siap direkodkan dengan cap masa & pelaku supaya penghuni nampak apa yang berlaku dari mula hingga siap.
 

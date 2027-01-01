@@ -30,9 +30,34 @@
             @if($ticket->location_detail) &bull; Lokasi: {{ $ticket->location_detail }} @endif
         </div>
 
-        @if($ticket->photo_path)
+        @php
+            $imageAttachments = $ticket->attachments->where('file_type', 'image');
+            $videoAttachment = $ticket->attachments->firstWhere('file_type', 'video');
+        @endphp
+
+        @if($imageAttachments->isNotEmpty())
+            <div class="pt-2 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+                @foreach($imageAttachments as $att)
+                    <a href="{{ asset('storage/' . $att->file_path) }}" target="_blank" rel="noopener">
+                        <img src="{{ asset('storage/' . $att->file_path) }}" alt="Gambar kerosakan" class="w-full h-32 object-cover rounded-xl border border-slate-200 hover:border-teal-500 transition">
+                    </a>
+                @endforeach
+            </div>
+        @elseif($ticket->photo_path)
             <div class="pt-2">
                 <img src="{{ asset('storage/' . $ticket->photo_path) }}" alt="Gambar kerosakan" class="max-h-72 rounded-xl border border-slate-200">
+            </div>
+        @endif
+
+        @if($videoAttachment)
+            <div class="pt-3">
+                <div class="text-xs font-semibold text-slate-600 mb-1.5">
+                    Video Lampiran @if($videoAttachment->duration_seconds) ({{ $videoAttachment->duration_seconds }} saat) @endif
+                </div>
+                <video controls playsinline class="w-full max-w-xl rounded-xl border border-slate-200 bg-black">
+                    <source src="{{ asset('storage/' . $videoAttachment->file_path) }}">
+                    Pelayar anda tidak menyokong paparan video.
+                </video>
             </div>
         @endif
     </div>
