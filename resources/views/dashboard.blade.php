@@ -135,9 +135,13 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 @foreach($blockCommittees as $item)
                     <div class="rounded-xl border border-slate-200 p-3.5 flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-teal-100 text-teal-800 font-bold flex items-center justify-center shrink-0">
-                            {{ mb_substr($item->user->name, 0, 1) }}
-                        </div>
+                        @if($item->user->avatar_path)
+                            <img src="{{ asset('storage/' . $item->user->avatar_path) }}" alt="{{ $item->user->name }}" class="w-10 h-10 rounded-full object-cover border border-teal-200 shrink-0">
+                        @else
+                            <div class="w-10 h-10 rounded-full bg-teal-100 text-teal-800 font-bold flex items-center justify-center shrink-0">
+                                {{ mb_substr($item->user->name, 0, 1) }}
+                            </div>
+                        @endif
                         <div class="min-w-0">
                             <div class="text-xs font-semibold text-teal-700">{{ $item->role->name }}</div>
                             <div class="text-sm font-medium text-slate-900 truncate">{{ $item->user->name }}</div>
