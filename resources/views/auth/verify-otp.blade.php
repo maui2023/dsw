@@ -10,10 +10,10 @@
     </div>
     <div class="max-w-md w-full mx-auto bg-white rounded-2xl shadow-xl p-6 border border-slate-200">
         <div class="mb-5">
-            <a href="{{ route('login') }}" class="text-xs font-medium text-teal-700 hover:underline">&larr; Tukar No. Rumah</a>
+            <a href="{{ route('login') }}" class="text-xs font-medium text-teal-700 hover:underline">&larr; {{ ($loginType ?? 'resident') === 'staff' ? 'Tukar No. Telefon' : 'Tukar No. Rumah' }}</a>
             <h1 class="text-xl font-bold text-slate-900 mt-2">Pengesahan OTP WhatsApp</h1>
             <p class="text-sm text-slate-600 mt-1">
-                {{ $rkatName }} &bull; Unit <strong>{{ $unitCode }}</strong>
+                {{ $rkatName }} &bull; {{ ($loginType ?? 'resident') === 'staff' ? 'Akaun' : 'Unit' }} <strong>{{ $unitCode }}</strong>
             </p>
         </div>
 

@@ -128,6 +128,8 @@ class BlockManagementController extends Controller
             'military_ic_no' => ['nullable', 'string', 'max:64'],
             'rank_grade' => ['nullable', 'string', 'max:64'],
             'phone' => ['required', 'string', 'max:32'],
+            'tmr_date' => ['nullable', 'date', 'after:1950-01-01'],
+            'tkr_date' => ['nullable', 'date', 'after:1950-01-01'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -158,6 +160,8 @@ class BlockManagementController extends Controller
                 'unit_id' => $unit->id,
                 'user_id' => $resident->id,
                 'moved_in_at' => now(),
+                'tmr_date' => $validated['tmr_date'] ?? null,
+                'tkr_date' => $validated['tkr_date'] ?? null,
                 'is_current' => true,
                 'notes' => $validated['notes'] ?? 'Daftar masuk oleh pengurusan',
             ]);

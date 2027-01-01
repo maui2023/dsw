@@ -1,13 +1,18 @@
 @extends('layouts.app')
-@section('title', 'Urus Undian AJK 2027 — ' . ($election->block?->name ?? 'Blok J'))
-@section('page_title', 'Urus Undian AJK 2027')
+@section('title', 'Urus Undian ' . ($election->block?->name ?? 'AJK') . ' ' . $election->year)
+@section('page_title', 'Urus Undian ' . ($election->block?->name ?? 'AJK') . ' ' . $election->year)
 
 @section('content')
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <a href="{{ route('polls.index') }}" class="text-sm font-semibold text-teal-700 hover:underline">
-            &larr; Kembali ke Undian &amp; Keputusan
-        </a>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <a href="{{ route('polls.show', $election) }}" class="font-semibold text-teal-700 hover:underline">
+                &larr; Kembali ke Undian &amp; Keputusan
+            </a>
+            <a href="{{ route('polls.index') }}" class="text-xs font-semibold text-slate-500 hover:text-teal-700 hover:underline">
+                Senarai Undian
+            </a>
+        </div>
         <div class="flex items-center gap-2 text-xs">
             <span class="px-2.5 py-1 rounded-full font-semibold {{ $election->isOpen() ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">
                 Status: {{ $election->isOpen() ? 'DIBUKA' : 'DITUTUP' }}
@@ -27,7 +32,7 @@
                 {{ $candidates->count() }} calon &bull; {{ $positions->count() }} jawatan &bull; {{ $uniqueVoters }} penghuni telah mula/selesai mengundi.
             </p>
         </div>
-        <form method="POST" action="{{ route('polls.status') }}">
+        <form method="POST" action="{{ route('polls.status', $election) }}">
             @csrf
             <button type="submit"
                     class="touch-target px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer transition {{ $election->isOpen() ? 'bg-rose-700 hover:bg-rose-800 text-white' : 'bg-emerald-700 hover:bg-emerald-800 text-white' }}">
@@ -41,13 +46,13 @@
         <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
             <div>
                 <h3 class="text-base font-bold text-slate-900">Senarai Calon ({{ $candidates->count() }})</h3>
-                <p class="text-xs text-slate-500">Tambah atau buang penghuni Blok J daripada senarai calon undian.</p>
+                <p class="text-xs text-slate-500">Tambah atau buang penghuni {{ $election->block?->name ?? 'blok' }} daripada senarai calon undian.</p>
             </div>
 
-            <form method="POST" action="{{ route('polls.candidates.add') }}" class="flex flex-col sm:flex-row gap-2">
+            <form method="POST" action="{{ route('polls.candidates.add', $election) }}" class="flex flex-col sm:flex-row gap-2">
                 @csrf
                 <select name="user_id" required class="flex-1 min-w-0 touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                    <option value="">-- Pilih Penghuni Blok J --</option>
+                    <option value="">-- Pilih Penghuni {{ $election->block?->name ?? 'Blok' }} --</option>
                     @foreach($eligibleUsers as $eu)
                         <option value="{{ $eu->id }}">
                             {{ $eu->currentOccupancy?->unit?->unit_code ?? '-' }} — {{ $eu->rank_grade }} {{ $eu->name }} ({{ $eu->military_ic_no ?: '-' }})
@@ -105,7 +110,7 @@
                 <p class="text-xs text-slate-500">Tambah, buang, atau susun semula turutan jawatan undian.</p>
             </div>
 
-            <form method="POST" action="{{ route('polls.positions.add') }}" class="flex flex-col sm:flex-row gap-2">
+            <form method="POST" action="{{ route('polls.positions.add', $election) }}" class="flex flex-col sm:flex-row gap-2">
                 @csrf
                 <input name="name" type="text" required maxlength="120"
                        placeholder="CONTOH: AJK KEBAJIKAN"

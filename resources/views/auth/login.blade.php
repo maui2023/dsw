@@ -60,34 +60,24 @@
                     </p>
                 </form>
 
-                {{-- Staff Password Login --}}
+                {{-- Staff Phone OTP Login --}}
                 <form id="panel-staff" method="POST" action="{{ route('login.staff') }}" class="space-y-4 hidden">
                     @csrf
                     <div>
-                        <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Emel</label>
-                        <input id="email" name="email" type="email" value="{{ old('email') }}" required autocomplete="email"
-                               placeholder="admin@dsw.test"
-                               class="w-full touch-target rounded-xl border border-slate-300 px-3.5 py-2.5 text-base focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 outline-none">
+                        <label for="staff_phone" class="block text-sm font-medium text-slate-700 mb-1">No. Telefon WhatsApp Berdaftar</label>
+                        <p id="staff-phone-hint" class="text-xs text-slate-500 mb-1.5">Untuk akaun <strong>Pengurus</strong>, <strong>Admin</strong> &amp; <strong>Superadmin</strong>. Format: <code>011XXXXXXXX</code> atau <code>6011XXXXXXXX</code>.</p>
+                        <input id="staff_phone" name="phone" type="tel" inputmode="tel" value="{{ old('phone') }}" required autocomplete="tel"
+                               placeholder="01125287869" aria-describedby="staff-phone-hint"
+                               class="w-full touch-target rounded-xl border border-slate-300 px-3.5 py-3 text-base tracking-wider font-semibold focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 outline-none">
                     </div>
 
-                    <div>
-                        <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Kata Laluan</label>
-                        <input id="password" name="password" type="password" required autocomplete="current-password"
-                               class="w-full touch-target rounded-xl border border-slate-300 px-3.5 py-2.5 text-base focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 outline-none">
-                    </div>
-
-                    <button type="submit" class="w-full touch-target rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 transition cursor-pointer">
-                        Log Masuk Pengurusan
+                    <button type="submit" class="w-full touch-target rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 transition shadow-sm cursor-pointer">
+                        Hantar OTP ke WhatsApp
                     </button>
 
-                    @if(config('app.debug'))
-                        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-1">
-                            <div class="font-semibold text-slate-800">Akaun Demo (Local):</div>
-                            <div>Superadmin: <code>superadmin@dsw.test</code> / <code>password</code></div>
-                            <div>Admin: <code>admin@dsw.test</code> / <code>password</code></div>
-                            <div>Pengurus Blok J: <code>pengurus.j@dsw.test</code> / <code>password</code></div>
-                        </div>
-                    @endif
+                    <p class="text-xs text-center text-slate-500">
+                        Tiada emel atau kata laluan diperlukan. Kod OTP 6-digit akan dihantar ke WhatsApp anda melalui <strong>wasapla.org</strong>.
+                    </p>
                 </form>
             </div>
         </div>
@@ -121,7 +111,7 @@ function switchLoginTab(tab) {
         staffBtn.classList.add('border-transparent', 'text-slate-500');
     }
 }
-@if($errors->has('email'))
+@if($errors->has('phone') || old('phone') !== null)
     switchLoginTab('staff');
 @endif
 </script>

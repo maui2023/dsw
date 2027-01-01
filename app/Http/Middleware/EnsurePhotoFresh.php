@@ -14,8 +14,8 @@ class EnsurePhotoFresh
 
         if ($user && $user->needsPhotoRenewal()) {
             $reason = $user->ownPhotoExpired()
-                ? 'Sila kemas kini (upload atau ambil selfie) gambar profil anda dahulu. Gambar profil perlu diperbaharui setiap 6 bulan sebelum mengakses papan pemuka.'
-                : 'Sila kemas kini gambar ahli keluarga anda yang belum dimuat naik atau telah melebihi tempoh 6 bulan sebelum mengakses papan pemuka.';
+                ? 'Sila ambil selfie atau muat naik gambar profil anda dahulu. Semua peranan wajib mempunyai gambar terkini (sah 6 bulan) sebelum menggunakan fungsi sistem.'
+                : 'Sila kemas kini gambar ahli keluarga anda yang belum dimuat naik atau telah melebihi tempoh 6 bulan sebelum menggunakan fungsi sistem.';
 
             return redirect()->route('profile.show')->with('photo_renewal_required', $reason);
         }

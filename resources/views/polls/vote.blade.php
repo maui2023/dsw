@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Undi ' . $currentPosition->name . ' — AJK Blok J 2027')
-@section('page_title', 'Undian AJK 2027')
+@section('title', 'Undi ' . $currentPosition->name . ' — ' . ($election->block?->name ?? 'AJK') . ' ' . $election->year)
+@section('page_title', 'Undian ' . ($election->block?->name ?? 'AJK') . ' ' . $election->year)
 
 @section('content')
 @php
@@ -10,7 +10,7 @@
     {{-- Top Step Header --}}
     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div class="flex items-center justify-between gap-2 text-xs">
-            <a href="{{ route('polls.index') }}" class="font-semibold text-teal-700 hover:underline">&larr; Ringkasan</a>
+            <a href="{{ route('polls.show', $election) }}" class="font-semibold text-teal-700 hover:underline">&larr; Ringkasan</a>
             <span class="font-bold text-slate-600">Jawatan {{ $stepNumber }} / {{ $totalPositions }}</span>
         </div>
 
@@ -37,10 +37,10 @@
         <div class="bg-white rounded-2xl border border-amber-200 bg-amber-50/50 p-6 text-center space-y-2">
             <div class="font-bold text-slate-900 text-sm">Tiada baki calon tersedia untuk jawatan ini.</div>
             <p class="text-xs text-slate-600">Sila maklumkan kepada Ketua Blok atau Setiausaha untuk menambah calon ke dalam senarai undian.</p>
-            <a href="{{ route('polls.index') }}" class="inline-flex mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Kembali</a>
+            <a href="{{ route('polls.show', $election) }}" class="inline-flex mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Kembali</a>
         </div>
     @else
-        <form id="vote-step-form" method="POST" action="{{ route('polls.vote.submit') }}">
+        <form id="vote-step-form" method="POST" action="{{ route('polls.vote.submit', $election) }}">
             @csrf
             <input type="hidden" name="position_id" value="{{ $currentPosition->id }}">
 

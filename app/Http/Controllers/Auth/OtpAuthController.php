@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OtpChallenge;
 use App\Models\Rkat;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\PhoneNormalizer;
 use App\Services\WasaplaOtpService;
 use Illuminate\Http\RedirectResponse;
@@ -88,9 +89,87 @@ class OtpAuthController extends Controller
 
         session([
             'otp_challenge_id' => $challenge->id,
+            'otp_login_type' => 'resident',
             'otp_unit_code' => $unit->unit_code,
             'otp_rkat_name' => $rkat->name,
             'otp_masked_phone' => PhoneNormalizer::mask($resident->phone_e164),
+            'otp_demo_code' => $result['demo'] ? $result['demo_code'] : null,
+        ]);
+
+        return redirect()->route('login.verify');
+    }
+
+    public function requestStaffOtp(Request $request, WasaplaOtpService $wasapla): RedirectResponse
+    {
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:32'],
+        ], [
+            'phone.required' => 'Sila masukkan No. Telefon berdaftar (contoh: 01125287869 atau 60182405894).',
+        ]);
+
+        $phoneE164 = PhoneNormalizer::toE164($validated['phone']);
+        if (! $phoneE164) {
+            return back()->withInput()->withErrors([
+                'phone' => 'Format nombor telefon tidak sah. Sila semak semula.',
+            ]);
+        }
+
+        $rateKey = 'otp-staff-request:' . $request->ip() . ':' . $phoneE164;
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            return back()->withInput()->withErrors([
+                'phone' => "Terlalu banyak percubaan. Sila cuba lagi dalam {$seconds} saat.",
+            ]);
+        }
+        RateLimiter::hit($rateKey, 60);
+
+        $staff = User::with('rkat')
+            ->whereIn('role', ['superadmin', 'admin', 'manager'])
+            ->where('is_active', true)
+            ->where('phone_e164', $phoneE164)
+            ->first();
+
+        if (! $staff) {
+            return back()->withInput()->withErrors([
+                'phone' => 'No. Telefon ini tidak berdaftar sebagai akaun aktif Pengurus, Admin atau Superadmin.',
+            ]);
+        }
+
+        $roleLabel = match ($staff->role) {
+            'superadmin' => 'SUPERADMIN',
+            'admin' => 'ADMIN',
+            'manager' => 'PENGURUS',
+            default => strtoupper($staff->role),
+        };
+        $contextName = $staff->isSuperadmin()
+            ? 'Portal RKAT'
+            : ($staff->rkat?->name ?? 'Portal RKAT');
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+        $challenge = OtpChallenge::create([
+            'unit_id' => null,
+            'user_id' => $staff->id,
+            'phone_e164' => $staff->phone_e164,
+            'code_hash' => Hash::make($code),
+            'expires_at' => now()->addMinutes(5),
+            'ip_address' => $request->ip(),
+        ]);
+
+        $result = $wasapla->sendOtp($staff->phone_e164, $code, $roleLabel, $contextName);
+
+        if (! $result['sent']) {
+            return back()->withInput()->withErrors([
+                'phone' => $result['error'] ?? 'Gagal menghantar OTP.',
+            ]);
+        }
+
+        session([
+            'otp_challenge_id' => $challenge->id,
+            'otp_login_type' => 'staff',
+            'otp_unit_code' => $roleLabel,
+            'otp_rkat_name' => $contextName,
+            'otp_masked_phone' => PhoneNormalizer::mask($staff->phone_e164),
             'otp_demo_code' => $result['demo'] ? $result['demo_code'] : null,
         ]);
 
@@ -104,6 +183,7 @@ class OtpAuthController extends Controller
         }
 
         return view('auth.verify-otp', [
+            'loginType' => session('otp_login_type', 'resident'),
             'unitCode' => session('otp_unit_code'),
             'rkatName' => session('otp_rkat_name'),
             'maskedPhone' => session('otp_masked_phone'),
@@ -121,22 +201,25 @@ class OtpAuthController extends Controller
         ]);
 
         $challengeId = session('otp_challenge_id');
+        $loginType = session('otp_login_type', 'resident');
+        $errorKey = $loginType === 'staff' ? 'phone' : 'unit_code';
+
         if (! $challengeId) {
             return redirect()->route('login')->withErrors([
-                'unit_code' => 'Sesi OTP telah tamat. Sila minta kod baru.',
+                $errorKey => 'Sesi OTP telah tamat. Sila minta kod baru.',
             ]);
         }
 
         $challenge = OtpChallenge::with('user')->find($challengeId);
         if (! $challenge || $challenge->verified_at !== null || $challenge->expires_at->isPast()) {
             return redirect()->route('login')->withErrors([
-                'unit_code' => 'Kod OTP telah tamat tempoh atau tidak sah. Sila minta kod baru.',
+                $errorKey => 'Kod OTP telah tamat tempoh atau tidak sah. Sila minta kod baru.',
             ]);
         }
 
         if ($challenge->attempts >= 5) {
             return redirect()->route('login')->withErrors([
-                'unit_code' => 'Terlalu banyak percubaan salah. Sila minta kod OTP baharu.',
+                $errorKey => 'Terlalu banyak percubaan salah. Sila minta kod OTP baharu.',
             ]);
         }
 
@@ -147,12 +230,28 @@ class OtpAuthController extends Controller
             ]);
         }
 
+        if (! $challenge->user || ! $challenge->user->is_active) {
+            $challenge->update(['verified_at' => now()]);
+            $request->session()->forget([
+                'otp_challenge_id',
+                'otp_login_type',
+                'otp_unit_code',
+                'otp_rkat_name',
+                'otp_masked_phone',
+                'otp_demo_code',
+            ]);
+            return redirect()->route('login')->withErrors([
+                $errorKey => 'Akaun ini tidak aktif. Sila hubungi pentadbir sistem.',
+            ]);
+        }
+
         $challenge->update(['verified_at' => now()]);
 
         Auth::login($challenge->user, true);
         $request->session()->regenerate();
         $request->session()->forget([
             'otp_challenge_id',
+            'otp_login_type',
             'otp_unit_code',
             'otp_rkat_name',
             'otp_masked_phone',
@@ -160,23 +259,6 @@ class OtpAuthController extends Controller
         ]);
 
         return redirect()->intended(route('dashboard'));
-    }
-
-    public function staffLogin(Request $request): RedirectResponse
-    {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-        ]);
-
-        if (Auth::attempt($credentials + ['is_active' => true], true)) {
-            $request->session()->regenerate();
-            return redirect()->intended(route('dashboard'));
-        }
-
-        return back()->withInput($request->only('email'))->withErrors([
-            'email' => 'Emel atau kata laluan tidak sah.',
-        ]);
     }
 
     public function logout(Request $request): RedirectResponse

@@ -11,9 +11,11 @@ use App\Models\Poll;
 use App\Models\PollVote;
 use App\Models\Rkat;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\WasaplaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -21,12 +23,62 @@ class DashboardController extends Controller
     public function switchMode(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless(in_array($user->role, ['admin', 'manager'], true), 403);
-
         $target = $request->input('mode');
         abort_unless(in_array($target, ['manage', 'resident'], true), 422);
 
-        session(['view_mode' => $target]);
+        // Kes 1: Akaun penghuni yang ditukar daripada akaun pengurus/admin ingin kembali ke mod pengurusan
+        if ($target === 'manage' && ! in_array($user->role, ['admin', 'manager'], true)) {
+            $returnStaffId = session('staff_switch_user_id');
+            $staffUser = $returnStaffId
+                ? User::where('id', $returnStaffId)
+                    ->whereIn('role', ['admin', 'manager'])
+                    ->where('is_active', true)
+                    ->first()
+                : null;
+
+            if ($staffUser && $user->phone_e164 && $staffUser->phone_e164 === $user->phone_e164) {
+                Auth::login($staffUser, true);
+                $request->session()->regenerate();
+                $request->session()->forget('staff_switch_user_id');
+                session(['view_mode' => 'manage']);
+
+                return redirect()->route('dashboard');
+            }
+
+            abort(403);
+        }
+
+        abort_unless(in_array($user->role, ['admin', 'manager'], true), 403);
+
+        if ($target === 'manage') {
+            session(['view_mode' => 'manage']);
+
+            return redirect()->route('dashboard');
+        }
+
+        // Kes 2: Tukar ke mod Penghuni — semak pautan unit sendiri atau akaun penghuni berpaut (termasuk RKAT lain)
+        $residentCtx = $user->residentContext();
+        if (! $residentCtx) {
+            return redirect()->route('profile.show')->withErrors([
+                'mode' => 'Akaun ini tidak mempunyai pautan unit penghuni dalam mana-mana RKAT.',
+            ]);
+        }
+
+        if ($residentCtx['is_other_account']) {
+            Auth::login($residentCtx['user'], true);
+            $request->session()->regenerate();
+            session([
+                'staff_switch_user_id' => $user->id,
+                'view_mode' => 'resident',
+            ]);
+
+            return redirect()->route('dashboard')->with(
+                'success',
+                'Ditukar ke mod penghuni (' . ($residentCtx['rkat']?->name ?? 'RKAT') . ' • ' . $residentCtx['unit']->unit_code . ').'
+            );
+        }
+
+        session(['view_mode' => 'resident']);
 
         return redirect()->route('dashboard');
     }
@@ -39,18 +91,27 @@ class DashboardController extends Controller
             return $this->superadminDashboard($user);
         }
 
+        $currentOccupancy = $user->currentOccupancy()->with('unit.block.rkat')->first();
+        $unit = $currentOccupancy?->unit;
+        $block = $unit?->block;
+
         $viewMode = in_array($user->role, ['admin', 'manager'], true)
             ? session('view_mode', 'manage')
             : 'resident';
 
-        $rkat = $user->rkat ?? Rkat::where('is_active', true)->first();
-        $currentOccupancy = $user->currentOccupancy()->with('unit.block')->first();
-        $unit = $currentOccupancy?->unit;
-        $block = $unit?->block;
+        // Jika pengurus/admin tiada unit penghuni pada akaun semasa, kekalkan dalam mod pengurusan
+        if ($viewMode === 'resident' && in_array($user->role, ['admin', 'manager'], true) && ! $unit) {
+            $viewMode = 'manage';
+            session(['view_mode' => 'manage']);
+        }
 
         if ($viewMode === 'manage' && in_array($user->role, ['admin', 'manager'], true)) {
+            $rkat = $user->rkat ?? Rkat::where('is_active', true)->first();
             return $this->staffDashboard($user, $rkat, $unit, $block);
         }
+
+        // Mod Penghuni: guna RKAT daripada unit semasa (menyokong penghuni RKAT lain)
+        $rkat = $block?->rkat ?? $user->rkat ?? Rkat::where('is_active', true)->first();
 
         // Resident Mode Dashboard
         $openPolls = Poll::where('rkat_id', $rkat?->id)
@@ -79,18 +140,27 @@ class DashboardController extends Controller
                 ->get()
             : collect();
 
-        $ajkElection = AjkElection::where('rkat_id', $rkat?->id)
-            ->when($block, fn ($q) => $q->where('block_id', $block->id))
+        $ajkElections = AjkElection::where('rkat_id', $rkat?->id)
+            ->when($block, fn ($q) => $q->where('block_id', $block->id), fn ($q) => $q->whereRaw('1 = 0'))
+            ->with(['block'])
             ->withCount(['positions', 'candidates'])
-            ->latest('year')
-            ->latest('id')
-            ->first();
+            ->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END")
+            ->orderByDesc('year')
+            ->orderByDesc('id')
+            ->get();
 
-        $ajkElectionVotedCount = $ajkElection
-            ? AjkElectionVote::where('ajk_election_id', $ajkElection->id)
+        $ajkElectionIds = $ajkElections->pluck('id')->all();
+        $ajkElectionVotesByElection = ! empty($ajkElectionIds)
+            ? AjkElectionVote::whereIn('ajk_election_id', $ajkElectionIds)
                 ->where('voter_user_id', $user->id)
-                ->count()
-            : 0;
+                ->selectRaw('ajk_election_id, COUNT(DISTINCT position_id) as total')
+                ->groupBy('ajk_election_id')
+                ->pluck('total', 'ajk_election_id')
+            : collect();
+
+        $ajkElection = $ajkElections->first();
+        $ajkElectionVotedCount = $ajkElection ? (int) ($ajkElectionVotesByElection->get($ajkElection->id) ?? 0) : 0;
+        $openAjkElectionsCount = $ajkElections->filter(fn ($e) => $e->isOpen())->count();
 
         return view('dashboard', [
             'user' => $user,
@@ -99,6 +169,9 @@ class DashboardController extends Controller
             'block' => $block,
             'openPolls' => $openPolls,
             'ajkElection' => $ajkElection,
+            'ajkElections' => $ajkElections,
+            'ajkElectionVotesByElection' => $ajkElectionVotesByElection,
+            'openAjkElectionsCount' => $openAjkElectionsCount,
             'ajkElectionVotedCount' => $ajkElectionVotedCount,
             'recentTickets' => $recentTickets,
             'blockCommittees' => $blockCommittees,
@@ -110,10 +183,11 @@ class DashboardController extends Controller
     private function staffDashboard($user, ?Rkat $rkat, ?Unit $unit, ?Block $block): View
     {
         $managedIds = $user->managedBlockIds();
+        $currentYear = (int) now()->year;
+        $today = now()->toDateString();
 
         $blocks = Block::where('rkat_id', $rkat?->id)
             ->when($user->role === 'manager', fn ($q) => $q->whereIn('id', $managedIds))
-            ->with(['managers'])
             ->withCount([
                 'units',
                 'units as occupied_units_count' => fn ($q) => $q->where('status', 'occupied'),
@@ -122,49 +196,111 @@ class DashboardController extends Controller
             ->orderBy('code')
             ->get();
 
+        $blockIds = $blocks->pluck('id')->all();
+
         $totalUnits = $blocks->sum('units_count');
         $occupiedUnits = $blocks->sum('occupied_units_count');
         $vacantUnits = $blocks->sum('vacant_units_count');
+        $otherUnits = max(0, $totalUnits - $occupiedUnits - $vacantUnits);
 
-        $ticketsQuery = MaintenanceTicket::where('rkat_id', $rkat?->id)
+        // Statistik TMR & TKR bagi unit yang sedang dihuni
+        $currentOccupancies = ! empty($blockIds)
+            ? \App\Models\UnitOccupancy::where('is_current', true)
+                ->whereHas('unit', fn ($q) => $q->whereIn('block_id', $blockIds))
+                ->get(['id', 'unit_id', 'tmr_date', 'tkr_date'])
+            : collect();
+
+        $tkrThisYear = $currentOccupancies->filter(
+            fn ($occ) => $occ->tkr_date !== null && (int) $occ->tkr_date->year === $currentYear
+        )->count();
+
+        $tkrOverdue = $currentOccupancies->filter(
+            fn ($occ) => $occ->tkr_date !== null && $occ->tkr_date->toDateString() < $today
+        )->count();
+
+        $missingTmrTkr = $currentOccupancies->filter(
+            fn ($occ) => $occ->tmr_date === null || $occ->tkr_date === null
+        )->count();
+
+        // Unjuran tamat TKR mengikut bulan (Jan-Dis tahun semasa)
+        $monthlyTkr = array_fill(1, 12, 0);
+        foreach ($currentOccupancies as $occ) {
+            if ($occ->tkr_date !== null && (int) $occ->tkr_date->year === $currentYear) {
+                $m = (int) $occ->tkr_date->month;
+                if ($m >= 1 && $m <= 12) {
+                    $monthlyTkr[$m]++;
+                }
+            }
+        }
+
+        // Penghunian mengikut tingkat (untuk paparan graf jika hanya 1 blok diurus)
+        $floorStats = [];
+        if ($blocks->count() === 1) {
+            $floorRows = Unit::where('block_id', $blocks->first()->id)
+                ->selectRaw("floor, COUNT(*) as total, SUM(CASE WHEN status = 'occupied' THEN 1 ELSE 0 END) as occupied, SUM(CASE WHEN status = 'vacant' THEN 1 ELSE 0 END) as vacant")
+                ->groupBy('floor')
+                ->orderBy('floor')
+                ->get();
+
+            foreach ($floorRows as $fr) {
+                $floorStats[] = [
+                    'floor' => (int) $fr->floor,
+                    'total' => (int) $fr->total,
+                    'occupied' => (int) $fr->occupied,
+                    'vacant' => (int) $fr->vacant,
+                ];
+            }
+        }
+
+        // Statistik kerosakan
+        $ticketCounts = MaintenanceTicket::where('rkat_id', $rkat?->id)
             ->when($user->role === 'manager', fn ($q) => $q->whereIn('block_id', $managedIds))
-            ->with(['unit', 'block', 'user'])
-            ->latest();
-
-        $ticketCounts = (clone $ticketsQuery)->reorder()->selectRaw('status, count(*) as total')
+            ->selectRaw('status, count(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status')
             ->all();
 
-        $recentTickets = $ticketsQuery->take(5)->get();
+        $ticketsCompleted = (int) ($ticketCounts['completed'] ?? 0);
+        $ticketsInProgress = (int) (($ticketCounts['in_progress'] ?? 0) + ($ticketCounts['pending_parts'] ?? 0));
+        $ticketsPending = (int) (($ticketCounts['submitted'] ?? 0) + ($ticketCounts['reviewed'] ?? 0));
+        $ticketsRejected = (int) ($ticketCounts['rejected'] ?? 0);
+        $totalTickets = array_sum($ticketCounts);
 
-        $openPolls = Poll::where('rkat_id', $rkat?->id)
+        $openPollsCount = Poll::where('rkat_id', $rkat?->id)
             ->where('status', 'open')
-            ->when($user->role === 'manager', function ($q) use ($managedIds) {
-                $q->whereIn('block_id', $managedIds);
-            })
-            ->withCount('votes')
-            ->latest()
-            ->take(5)
-            ->get();
-
-        $ajkElection = AjkElection::where('rkat_id', $rkat?->id)
             ->when($user->role === 'manager', fn ($q) => $q->whereIn('block_id', $managedIds))
-            ->with(['block'])
-            ->withCount(['positions', 'candidates'])
-            ->latest('year')
-            ->latest('id')
-            ->first();
+            ->count();
+
+        $openAjkCount = AjkElection::where('rkat_id', $rkat?->id)
+            ->where('status', 'open')
+            ->when($user->role === 'manager', fn ($q) => $q->whereIn('block_id', $managedIds))
+            ->count();
+
+        $activeCommittees = ! empty($blockIds)
+            ? CommitteeAssignment::whereIn('block_id', $blockIds)->where('is_active', true)->count()
+            : 0;
 
         $staffStats = [
+            'current_year' => $currentYear,
             'blocks_count' => $blocks->count(),
             'total_units' => $totalUnits,
             'occupied_units' => $occupiedUnits,
             'vacant_units' => $vacantUnits,
+            'other_units' => $otherUnits,
             'occupancy_rate' => $totalUnits > 0 ? round(($occupiedUnits / $totalUnits) * 100, 1) : 0,
-            'open_tickets' => (int) (($ticketCounts['submitted'] ?? 0) + ($ticketCounts['reviewed'] ?? 0) + ($ticketCounts['in_progress'] ?? 0) + ($ticketCounts['pending_parts'] ?? 0)),
-            'completed_tickets' => (int) ($ticketCounts['completed'] ?? 0),
-            'open_polls' => $openPolls->count() + ($ajkElection && $ajkElection->isOpen() ? 1 : 0),
+            'tkr_this_year' => $tkrThisYear,
+            'tkr_overdue' => $tkrOverdue,
+            'missing_tmr_tkr' => $missingTmrTkr,
+            'total_tickets' => $totalTickets,
+            'open_tickets' => $ticketsInProgress + $ticketsPending,
+            'tickets_completed' => $ticketsCompleted,
+            'tickets_in_progress' => $ticketsInProgress,
+            'tickets_pending' => $ticketsPending,
+            'tickets_rejected' => $ticketsRejected,
+            'open_polls' => $openPollsCount + $openAjkCount,
+            'active_committees' => $activeCommittees,
+            'monthly_tkr' => $monthlyTkr,
+            'floor_stats' => $floorStats,
         ];
 
         return view('dashboard', [
@@ -173,10 +309,6 @@ class DashboardController extends Controller
             'unit' => $unit,
             'block' => $block,
             'blocks' => $blocks,
-            'openPolls' => $openPolls,
-            'ajkElection' => $ajkElection,
-            'ajkElectionVoters' => $ajkElection?->uniqueVotersCount() ?? 0,
-            'recentTickets' => $recentTickets,
             'staffStats' => $staffStats,
             'viewMode' => 'manage',
         ]);

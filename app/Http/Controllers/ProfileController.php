@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\FamilyMember;
+use App\Models\User;
 use App\Services\MediaStorageHelper;
 use App\Services\PhoneNormalizer;
 use Illuminate\Http\RedirectResponse;
@@ -16,19 +17,53 @@ class ProfileController extends Controller
     public function show(Request $request): View
     {
         $user = $request->user();
+        $user->loadMissing(['rkat', 'currentOccupancy.unit.block.rkat']);
         $unit = $user->currentOccupancy?->unit;
         $block = $unit?->block;
         $familyMembers = $user->familyMembers()->with(['unit', 'user.currentOccupancy.unit'])->latest()->get();
         $committees = $user->committeeAssignments()->with(['role', 'block'])->get();
         $canEditIdentity = $user->canEditIdentityOf($user);
 
-        return view('profile.show', compact('user', 'unit', 'block', 'familyMembers', 'committees', 'canEditIdentity'));
+        $ownPhotoExpired = $user->ownPhotoExpired();
+        $familyExpiredCount = $user->familyPhotosExpiredCount();
+        $isStaffSwitcher = in_array($user->role, ['admin', 'manager'], true);
+        $activeMode = $isStaffSwitcher ? session('view_mode', 'manage') : 'resident';
+        $residentContext = $isStaffSwitcher ? $user->residentContext() : null;
+
+        $returnStaffAccount = null;
+        if (! $isStaffSwitcher && session('staff_switch_user_id') && $user->phone_e164) {
+            $returnStaffAccount = User::with('rkat')
+                ->where('id', session('staff_switch_user_id'))
+                ->whereIn('role', ['admin', 'manager'])
+                ->where('is_active', true)
+                ->where('phone_e164', $user->phone_e164)
+                ->first();
+        }
+
+        return view('profile.show', compact(
+            'user',
+            'unit',
+            'block',
+            'familyMembers',
+            'committees',
+            'canEditIdentity',
+            'ownPhotoExpired',
+            'familyExpiredCount',
+            'isStaffSwitcher',
+            'activeMode',
+            'residentContext',
+            'returnStaffAccount'
+        ));
     }
 
     public function update(Request $request): RedirectResponse
     {
         $user = $request->user();
-        $canEditIdentity = $user->canEditIdentityOf($user);
+        $wasOwnExpired = $user->ownPhotoExpired();
+        $wasLocked = $user->needsPhotoRenewal();
+        $canEditIdentity = ! $wasOwnExpired && $user->canEditIdentityOf($user);
+        $currentOccupancy = $user->currentOccupancy;
+        $canEditDates = ! $wasOwnExpired && $currentOccupancy !== null;
 
         $rules = [
             'avatar' => ['nullable', 'image', 'max:4096'],
@@ -38,8 +73,17 @@ class ProfileController extends Controller
             $rules['name'] = ['required', 'string', 'max:150'];
             $rules['phone'] = ['nullable', 'string', 'max:32'];
         }
+        if ($canEditDates) {
+            $rules['tmr_date'] = ['nullable', 'date', 'after:1950-01-01', 'before_or_equal:' . now()->addYears(10)->toDateString()];
+            $rules['tkr_date'] = ['nullable', 'date', 'after:1950-01-01', 'before_or_equal:' . now()->addYears(20)->toDateString()];
+            if ($request->filled('tmr_date')) {
+                $rules['tkr_date'][] = 'after_or_equal:tmr_date';
+            }
+        }
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'tkr_date.after_or_equal' => 'Tarikh Keluar Rumah (TKR) mestilah sama atau selepas Tarikh Masuk Rumah (TMR).',
+        ]);
 
         $data = [];
         if ($canEditIdentity) {
@@ -59,6 +103,12 @@ class ProfileController extends Controller
             $newAvatarPath = MediaStorageHelper::storeBase64Image($validated['avatar_data'], 'avatars');
         }
 
+        if ($wasOwnExpired && ! $newAvatarPath) {
+            return back()->withErrors([
+                'avatar' => 'Sila ambil selfie atau pilih gambar profil terlebih dahulu sebelum meneruskan.',
+            ]);
+        }
+
         if ($newAvatarPath) {
             if ($user->avatar_path) {
                 Storage::disk('public')->delete($user->avatar_path);
@@ -67,11 +117,43 @@ class ProfileController extends Controller
             $data['avatar_updated_at'] = now();
         }
 
-        if (empty($data)) {
+        $datesChanged = false;
+        if ($canEditDates && ($request->has('tmr_date') || $request->has('tkr_date'))) {
+            $newTmr = $validated['tmr_date'] ?? null;
+            $newTkr = $validated['tkr_date'] ?? null;
+            $oldTmr = $currentOccupancy->tmr_date?->toDateString();
+            $oldTkr = $currentOccupancy->tkr_date?->toDateString();
+
+            if ($newTmr !== $oldTmr || $newTkr !== $oldTkr) {
+                $currentOccupancy->update([
+                    'tmr_date' => $newTmr,
+                    'tkr_date' => $newTkr,
+                ]);
+                $datesChanged = true;
+            }
+        }
+
+        if (empty($data) && ! $datesChanged) {
             return back()->with('success', 'Tiada perubahan disimpan. Nama dan no. telefon hanya boleh diubah oleh Setiausaha blok atau Superadmin.');
         }
 
-        $user->update($data);
+        if (! empty($data)) {
+            $user->update($data);
+        }
+
+        if ($wasLocked && ! $user->fresh()->needsPhotoRenewal()) {
+            return redirect()->route('dashboard')->with(
+                'success',
+                'Gambar selfie berjaya disimpan (sah 6 bulan). Anda kini boleh menggunakan sistem.'
+            );
+        }
+
+        if ($newAvatarPath && $datesChanged) {
+            return back()->with('success', 'Profil, gambar selfie, TMR dan TKR berjaya dikemas kini.');
+        }
+        if ($datesChanged && ! $newAvatarPath) {
+            return back()->with('success', 'Tarikh Masuk Rumah (TMR) dan Tarikh Keluar Rumah (TKR) berjaya dikemas kini.');
+        }
 
         return back()->with('success', $newAvatarPath
             ? 'Profil dan gambar selfie berjaya dikemas kini (sah untuk 6 bulan).'
@@ -134,6 +216,7 @@ class ProfileController extends Controller
     public function updateFamilyPhoto(Request $request, FamilyMember $familyMember): RedirectResponse
     {
         $user = $request->user();
+        $wasLocked = $user->needsPhotoRenewal();
         abort_if($user->isSuperadmin(), 403);
         abort_unless((int) $familyMember->user_id === (int) $user->id, 403);
 
@@ -161,6 +244,13 @@ class ProfileController extends Controller
             'photo_path' => $newPhotoPath,
             'photo_updated_at' => now(),
         ]);
+
+        if ($wasLocked && ! $user->fresh()->needsPhotoRenewal()) {
+            return redirect()->route('dashboard')->with(
+                'success',
+                "Gambar selfie {$familyMember->name} berjaya diperbaharui. Semua gambar kini lengkap dan anda boleh menggunakan sistem."
+            );
+        }
 
         return back()->with('success', "Gambar selfie {$familyMember->name} berjaya diperbaharui (sah 6 bulan).");
     }

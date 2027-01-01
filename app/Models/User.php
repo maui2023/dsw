@@ -100,6 +100,9 @@ class User extends Authenticatable
         return in_array($this->role, ['superadmin', 'admin', 'manager'], true);
     }
 
+    /**
+     * Setiausaha atau Penolong Setiausaha bagi blok tertentu.
+     */
     public function isSetiausahaForBlock(?int $blockId): bool
     {
         if (! $blockId) {
@@ -108,11 +111,50 @@ class User extends Authenticatable
 
         return $this->committeeAssignments()
             ->where('block_id', $blockId)
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) = ?', ['setiausaha']))
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%setiausaha%']))
             ->exists();
     }
 
+    /**
+     * Senarai ID blok di mana pengguna aktif sebagai Setiausaha / Penolong Setiausaha.
+     *
+     * @return array<int, int>
+     */
+    public function setiausahaBlockIds(): array
+    {
+        return $this->committeeAssignments()
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%setiausaha%']))
+            ->pluck('block_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function isSetiausaha(): bool
+    {
+        return ! empty($this->setiausahaBlockIds());
+    }
+
+    /**
+     * Ketua Blok atau Penolong Ketua Blok bagi blok tertentu.
+     */
     public function isKetuaBlokForBlock(?int $blockId): bool
+    {
+        if (! $blockId) {
+            return false;
+        }
+
+        return $this->committeeAssignments()
+            ->where('block_id', $blockId)
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%ketua blok%']))
+            ->exists();
+    }
+
+    /**
+     * HANYA Ketua Blok sebenar (tidak termasuk Penolong) — digunakan khusus untuk Serah Menyerah jawatan.
+     */
+    public function isExactKetuaBlokForBlock(?int $blockId): bool
     {
         if (! $blockId) {
             return false;
@@ -122,6 +164,72 @@ class User extends Authenticatable
             ->where('block_id', $blockId)
             ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) = ?', ['ketua blok']))
             ->exists();
+    }
+
+    /**
+     * Senarai ID blok di mana pengguna aktif sebagai Ketua Blok sebenar.
+     *
+     * @return array<int, int>
+     */
+    public function exactKetuaBlokBlockIds(): array
+    {
+        return $this->committeeAssignments()
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) = ?', ['ketua blok']))
+            ->pluck('block_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function isExactKetuaBlok(): bool
+    {
+        return ! empty($this->exactKetuaBlokBlockIds());
+    }
+
+    /**
+     * Semak sama ada pengguna memegang jawatan Bendahari bagi blok tertentu.
+     */
+    public function isBendahariForBlock(?int $blockId): bool
+    {
+        if (! $blockId) {
+            return false;
+        }
+
+        return $this->committeeAssignments()
+            ->where('block_id', $blockId)
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%bendahari%']))
+            ->exists();
+    }
+
+    /**
+     * Senarai ID blok di mana pengguna aktif sebagai Bendahari.
+     *
+     * @return array<int, int>
+     */
+    public function bendahariBlockIds(): array
+    {
+        return $this->committeeAssignments()
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%bendahari%']))
+            ->pluck('block_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function isBendahari(): bool
+    {
+        return ! empty($this->bendahariBlockIds());
+    }
+
+    public function canManageFinanceForBlock(?int $blockId): bool
+    {
+        if (! $blockId) {
+            return false;
+        }
+
+        return $this->isBendahariForBlock($blockId) || $this->canManageBlock($blockId);
     }
 
     /**
@@ -231,15 +339,62 @@ class User extends Authenticatable
 
     public function needsPhotoRenewal(): bool
     {
-        if ($this->role !== 'member') {
-            return false;
-        }
-
         if ($this->ownPhotoExpired()) {
             return true;
         }
 
         return $this->familyPhotosExpiredCount() > 0;
+    }
+
+    /**
+     * Cari akaun penghuni aktif lain yang berkongsi nombor telefon sama
+     * (contoh: pengurus yang menetap di unit/RKAT lain).
+     */
+    public function linkedOtherResidentAccount(): ?self
+    {
+        if (! $this->phone_e164) {
+            return null;
+        }
+
+        return self::with(['rkat', 'currentOccupancy.unit.block.rkat'])
+            ->where('id', '!=', $this->id)
+            ->where('is_active', true)
+            ->where('phone_e164', $this->phone_e164)
+            ->whereHas('currentOccupancy')
+            ->first();
+    }
+
+    /**
+     * Konteks penghuni bagi akaun semasa (sama ada unit sendiri atau akaun penghuni berpaut).
+     *
+     * @return array{user: self, unit: Unit, block: Block, rkat: ?Rkat, is_other_account: bool}|null
+     */
+    public function residentContext(): ?array
+    {
+        $ownOcc = $this->currentOccupancy()->with('unit.block.rkat')->first();
+        if ($ownOcc?->unit && $ownOcc->unit->block) {
+            return [
+                'user' => $this,
+                'unit' => $ownOcc->unit,
+                'block' => $ownOcc->unit->block,
+                'rkat' => $ownOcc->unit->block->rkat,
+                'is_other_account' => false,
+            ];
+        }
+
+        $linked = $this->linkedOtherResidentAccount();
+        $linkedOcc = $linked?->currentOccupancy;
+        if ($linked && $linkedOcc?->unit && $linkedOcc->unit->block) {
+            return [
+                'user' => $linked,
+                'unit' => $linkedOcc->unit,
+                'block' => $linkedOcc->unit->block,
+                'rkat' => $linkedOcc->unit->block->rkat,
+                'is_other_account' => true,
+            ];
+        }
+
+        return null;
     }
 
     public function managedBlockIds(): array

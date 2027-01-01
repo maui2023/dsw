@@ -52,7 +52,7 @@ class DatabaseSeeder extends Seeder
                 'rkat_id' => $rkat->id,
                 'role' => 'superadmin',
                 'name' => 'Superadmin RKAT',
-                'phone_e164' => '60100000001',
+                'phone_e164' => '601111458944',
                 'password' => Hash::make('password'),
                 'is_active' => true,
             ]
@@ -64,7 +64,7 @@ class DatabaseSeeder extends Seeder
                 'rkat_id' => $rkat->id,
                 'role' => 'admin',
                 'name' => 'Admin Desa Setia Wira',
-                'phone_e164' => '60100000002',
+                'phone_e164' => '60182405894',
                 'password' => Hash::make('password'),
                 'is_active' => true,
             ]
@@ -76,7 +76,7 @@ class DatabaseSeeder extends Seeder
                 'rkat_id' => $rkat->id,
                 'role' => 'manager',
                 'name' => 'Pengurus Blok J',
-                'phone_e164' => '60100000003',
+                'phone_e164' => '601125287869',
                 'password' => Hash::make('password'),
                 'is_active' => true,
             ]

@@ -14,6 +14,9 @@ class CommitteeAssignment extends Model
         'started_at',
         'ended_at',
         'is_active',
+        'change_reason',
+        'reason_letter_path',
+        'changed_by',
     ];
 
     protected function casts(): array
@@ -38,5 +41,10 @@ class CommitteeAssignment extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function changedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'changed_by');
     }
 }

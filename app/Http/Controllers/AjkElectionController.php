@@ -9,18 +9,23 @@ use App\Models\AjkElectionVote;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AjkElectionController extends Controller
 {
-    private function currentElection($user): ?AjkElection
+    private function accessibleElections($user): Collection
     {
         return AjkElection::when(! $user->isSuperadmin(), fn ($q) => $q->where('rkat_id', $user->rkat_id))
-            ->with(['block', 'positions', 'candidates.user.currentOccupancy.unit'])
-            ->latest('year')
-            ->latest('id')
-            ->first();
+            ->with(['rkat', 'block', 'positions'])
+            ->withCount(['positions', 'candidates'])
+            ->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END")
+            ->orderByDesc('year')
+            ->orderByDesc('id')
+            ->get()
+            ->filter(fn (AjkElection $election) => $this->canViewElection($user, $election))
+            ->values();
     }
 
     private function canViewElection($user, AjkElection $election): bool
@@ -41,26 +46,76 @@ class AjkElectionController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $election = $this->currentElection($user);
+        $elections = $this->accessibleElections($user);
+        $hasAnyInRkat = AjkElection::when(! $user->isSuperadmin(), fn ($q) => $q->where('rkat_id', $user->rkat_id))->exists();
 
-        if (! $election || ! $this->canViewElection($user, $election)) {
-            return view('polls.index', [
-                'user' => $user,
-                'election' => null,
-                'notEligible' => $election !== null,
-                'canVote' => false,
-                'canManage' => false,
-                'canSeeResults' => false,
-                'myVotes' => collect(),
-                'votedPositionIds' => [],
-                'nextPosition' => null,
-                'totalPositions' => 0,
-                'completedCount' => 0,
-                'isCompleted' => false,
-                'uniqueVoters' => 0,
-                'resultsByPosition' => [],
-            ]);
-        }
+        $electionIds = $elections->pluck('id')->all();
+
+        $myVotesByElection = ! empty($electionIds)
+            ? AjkElectionVote::whereIn('ajk_election_id', $electionIds)
+                ->where('voter_user_id', $user->id)
+                ->get()
+                ->groupBy('ajk_election_id')
+            : collect();
+
+        $uniqueVotersByElection = ! empty($electionIds)
+            ? AjkElectionVote::whereIn('ajk_election_id', $electionIds)
+                ->selectRaw('ajk_election_id, COUNT(DISTINCT voter_user_id) as total')
+                ->groupBy('ajk_election_id')
+                ->pluck('total', 'ajk_election_id')
+            : collect();
+
+        $electionItems = $elections->map(function (AjkElection $election) use ($user, $myVotesByElection, $uniqueVotersByElection) {
+            $canVote = $user->canVoteInBlock($election->block_id);
+            $canManage = $user->canManageAjkElection($election->block_id);
+            $positions = $election->positions;
+            $totalPositions = $positions->count();
+
+            $myVotes = $myVotesByElection->get($election->id, collect());
+            $votedPositionIds = $myVotes->pluck('position_id')->unique()->all();
+            $completedCount = count($votedPositionIds);
+            $nextPosition = $positions->first(fn ($p) => ! in_array($p->id, $votedPositionIds, true));
+            $isCompleted = $totalPositions > 0 && $nextPosition === null;
+            $pct = $totalPositions > 0 ? (int) round(($completedCount / $totalPositions) * 100) : 0;
+
+            return [
+                'election' => $election,
+                'canVote' => $canVote,
+                'canManage' => $canManage,
+                'totalPositions' => $totalPositions,
+                'candidatesCount' => (int) $election->candidates_count,
+                'completedCount' => $completedCount,
+                'isCompleted' => $isCompleted,
+                'pct' => $pct,
+                'nextPosition' => $nextPosition,
+                'uniqueVoters' => (int) ($uniqueVotersByElection->get($election->id) ?? 0),
+                'isPendingForMe' => $canVote && $election->isOpen() && ! $isCompleted,
+            ];
+        })->values();
+
+        $summary = [
+            'total' => $electionItems->count(),
+            'open' => $electionItems->filter(fn ($item) => $item['election']->isOpen())->count(),
+            'closed' => $electionItems->filter(fn ($item) => ! $item['election']->isOpen())->count(),
+            'pending_for_me' => $electionItems->filter(fn ($item) => $item['isPendingForMe'])->count(),
+            'completed_by_me' => $electionItems->filter(fn ($item) => $item['canVote'] && $item['isCompleted'])->count(),
+            'can_vote_any' => $electionItems->contains(fn ($item) => $item['canVote']),
+        ];
+
+        return view('polls.index', [
+            'user' => $user,
+            'electionItems' => $electionItems,
+            'summary' => $summary,
+            'notEligible' => $hasAnyInRkat && $electionItems->isEmpty(),
+        ]);
+    }
+
+    public function show(Request $request, AjkElection $election): View
+    {
+        $user = $request->user();
+        abort_unless($this->canViewElection($user, $election), 403, 'Anda tidak mempunyai akses kepada undian ini.');
+
+        $election->load(['rkat', 'block', 'positions', 'candidates.user.currentOccupancy.unit']);
 
         $canVote = $user->canVoteInBlock($election->block_id);
         $canManage = $user->canManageAjkElection($election->block_id);
@@ -91,46 +146,33 @@ class AjkElectionController extends Controller
         $resultsByPosition = [];
 
         if ($canSeeResults) {
-            $voteCounts = AjkElectionVote::where('ajk_election_id', $election->id)
-                ->selectRaw('position_id, candidate_id, COUNT(*) as total')
-                ->groupBy('position_id', 'candidate_id')
-                ->get()
-                ->groupBy('position_id');
+            $resultsByPosition = $election->buildResultsByPosition();
+        }
 
-            $candidatesById = $election->candidates->keyBy('id');
+        // Semak jika terdapat undian terbuka lain yang belum selesai diundi oleh penghuni ini
+        $otherElections = $this->accessibleElections($user)
+            ->reject(fn (AjkElection $e) => $e->id === $election->id);
+        $totalAccessibleElections = $otherElections->count() + 1;
 
-            foreach ($positions as $pos) {
-                $rows = $voteCounts->get($pos->id, collect());
-                $posTotal = (int) $rows->sum('total');
+        $otherPendingCount = 0;
+        if ($otherElections->isNotEmpty()) {
+            $otherOpenVotable = $otherElections->filter(fn (AjkElection $e) => $e->isOpen() && $user->canVoteInBlock($e->block_id));
+            if ($otherOpenVotable->isNotEmpty()) {
+                $otherIds = $otherOpenVotable->pluck('id')->all();
+                $otherVotesCount = AjkElectionVote::whereIn('ajk_election_id', $otherIds)
+                    ->where('voter_user_id', $user->id)
+                    ->selectRaw('ajk_election_id, COUNT(DISTINCT position_id) as total')
+                    ->groupBy('ajk_election_id')
+                    ->pluck('total', 'ajk_election_id');
 
-                $ranked = $rows
-                    ->map(function ($r) use ($candidatesById, $posTotal) {
-                        $cand = $candidatesById->get($r->candidate_id);
-                        if (! $cand || ! $cand->user) {
-                            return null;
-                        }
-                        $cnt = (int) $r->total;
-                        return [
-                            'candidate' => $cand,
-                            'user' => $cand->user,
-                            'votes' => $cnt,
-                            'pct' => $posTotal > 0 ? round(($cnt / $posTotal) * 100, 1) : 0,
-                        ];
-                    })
-                    ->filter()
-                    ->sortByDesc('votes')
-                    ->values()
-                    ->all();
-
-                $resultsByPosition[] = [
-                    'position' => $pos,
-                    'total_votes' => $posTotal,
-                    'ranked' => $ranked,
-                ];
+                $otherPendingCount = $otherOpenVotable->filter(function (AjkElection $e) use ($otherVotesCount) {
+                    $posCount = $e->positions->count();
+                    return $posCount > 0 && ((int) ($otherVotesCount->get($e->id) ?? 0)) < $posCount;
+                })->count();
             }
         }
 
-        return view('polls.index', compact(
+        return view('polls.show', compact(
             'user',
             'election',
             'canVote',
@@ -143,23 +185,22 @@ class AjkElectionController extends Controller
             'completedCount',
             'isCompleted',
             'uniqueVoters',
-            'resultsByPosition'
-        ) + ['notEligible' => false]);
+            'resultsByPosition',
+            'totalAccessibleElections',
+            'otherPendingCount'
+        ));
     }
 
-    public function voteForm(Request $request): View|RedirectResponse
+    public function voteForm(Request $request, AjkElection $election): View|RedirectResponse
     {
         $user = $request->user();
-        $election = $this->currentElection($user);
+        $election->load(['block', 'positions', 'candidates.user.currentOccupancy.unit']);
+        $blockName = $election->block?->name ?? 'blok berkenaan';
 
-        if (! $election) {
-            return redirect()->route('polls.index');
-        }
-
-        abort_unless($user->canVoteInBlock($election->block_id), 403, 'Undian ini khas untuk penghuni Blok J sahaja.');
+        abort_unless($user->canVoteInBlock($election->block_id), 403, "Undian ini khas untuk penghuni {$blockName} sahaja.");
 
         if (! $election->isOpen()) {
-            return redirect()->route('polls.index')->withErrors([
+            return redirect()->route('polls.show', $election)->withErrors([
                 'election' => 'Undian ini telah ditutup.',
             ]);
         }
@@ -175,7 +216,8 @@ class AjkElectionController extends Controller
 
         $currentPosition = $positions->first(fn ($p) => ! in_array($p->id, $votedPositionIds, true));
         if (! $currentPosition) {
-            return redirect()->route('polls.index')->with('success', 'Tahniah! Anda telah selesai mengundi semua jawatan AJK 2027.');
+            return redirect()->route('polls.show', $election)
+                ->with('success', "Tahniah! Anda telah selesai mengundi semua jawatan bagi {$election->title}.");
         }
 
         $stepNumber = count($votedPositionIds) + 1;
@@ -206,16 +248,16 @@ class AjkElectionController extends Controller
         ));
     }
 
-    public function submitVote(Request $request): RedirectResponse
+    public function submitVote(Request $request, AjkElection $election): RedirectResponse
     {
         $user = $request->user();
-        $election = $this->currentElection($user);
+        $election->loadMissing('block');
+        $blockName = $election->block?->name ?? 'blok berkenaan';
 
-        abort_if(! $election, 404);
-        abort_unless($user->canVoteInBlock($election->block_id), 403, 'Undian ini khas untuk penghuni Blok J sahaja.');
+        abort_unless($user->canVoteInBlock($election->block_id), 403, "Undian ini khas untuk penghuni {$blockName} sahaja.");
 
         if (! $election->isOpen()) {
-            return redirect()->route('polls.index')->withErrors([
+            return redirect()->route('polls.show', $election)->withErrors([
                 'election' => 'Undian ini telah ditutup.',
             ]);
         }
@@ -243,7 +285,7 @@ class AjkElectionController extends Controller
             ->exists();
 
         if ($alreadyVotedPos) {
-            return redirect()->route('polls.vote');
+            return redirect()->route('polls.vote', $election);
         }
 
         $alreadyPickedCandidate = AjkElectionVote::where('ajk_election_id', $election->id)
@@ -277,20 +319,19 @@ class AjkElectionController extends Controller
             ->count();
 
         if ($remainingCount === 0) {
-            return redirect()->route('polls.index')
-                ->with('success', 'Terima kasih! Semua undian anda bagi AJK Blok J 2027 telah direkodkan.');
+            return redirect()->route('polls.show', $election)
+                ->with('success', "Terima kasih! Semua undian anda bagi {$election->title} telah direkodkan.");
         }
 
-        return redirect()->route('polls.vote')
+        return redirect()->route('polls.vote', $election)
             ->with('step_saved', "Pilihan untuk {$position->name} direkodkan. Sila undi jawatan seterusnya.");
     }
 
-    public function manage(Request $request): View
+    public function manage(Request $request, AjkElection $election): View
     {
         $user = $request->user();
-        $election = $this->currentElection($user);
+        $election->load(['block']);
 
-        abort_if(! $election, 404);
         abort_unless(
             $user->canManageAjkElection($election->block_id),
             403,
@@ -325,28 +366,27 @@ class AjkElectionController extends Controller
         ));
     }
 
-    public function toggleStatus(Request $request): RedirectResponse
+    public function toggleStatus(Request $request, AjkElection $election): RedirectResponse
     {
         $user = $request->user();
-        $election = $this->currentElection($user);
+        $election->loadMissing('block');
 
-        abort_if(! $election, 404);
         abort_unless($user->canManageAjkElection($election->block_id), 403);
 
         $newStatus = $election->isOpen() ? 'closed' : 'open';
         $election->update(['status' => $newStatus]);
+        $blockName = $election->block?->name ?? 'blok berkenaan';
 
         return back()->with('success', $newStatus === 'open'
-            ? 'Undian kini DIBUKA kepada penghuni Blok J.'
+            ? "Undian kini DIBUKA kepada penghuni {$blockName}."
             : 'Undian kini DITUTUP.');
     }
 
-    public function addCandidate(Request $request): RedirectResponse
+    public function addCandidate(Request $request, AjkElection $election): RedirectResponse
     {
         $user = $request->user();
-        $election = $this->currentElection($user);
+        $election->loadMissing('block');
 
-        abort_if(! $election, 404);
         abort_unless($user->canManageAjkElection($election->block_id), 403);
 
         $validated = $request->validate([
@@ -359,7 +399,8 @@ class AjkElectionController extends Controller
             ->first();
 
         if (! $targetUser) {
-            return back()->withErrors(['user_id' => 'Penghuni yang dipilih bukan penghuni aktif Blok J.']);
+            $blockName = $election->block?->name ?? 'blok berkenaan';
+            return back()->withErrors(['user_id' => "Penghuni yang dipilih bukan penghuni aktif {$blockName}."]);
         }
 
         if ($election->candidates()->where('user_id', $targetUser->id)->exists()) {
@@ -389,12 +430,10 @@ class AjkElectionController extends Controller
         return back()->with('success', "{$name} telah dibuang daripada senarai calon.");
     }
 
-    public function addPosition(Request $request): RedirectResponse
+    public function addPosition(Request $request, AjkElection $election): RedirectResponse
     {
         $user = $request->user();
-        $election = $this->currentElection($user);
 
-        abort_if(! $election, 404);
         abort_unless($user->canManageAjkElection($election->block_id), 403);
 
         $validated = $request->validate([
@@ -457,5 +496,31 @@ class AjkElectionController extends Controller
         }
 
         return back();
+    }
+
+    public function legacyVoteRedirect(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $votable = $this->accessibleElections($user)
+            ->filter(fn (AjkElection $e) => $e->isOpen() && $user->canVoteInBlock($e->block_id));
+
+        if ($votable->count() === 1) {
+            return redirect()->route('polls.vote', $votable->first());
+        }
+
+        return redirect()->route('polls.index');
+    }
+
+    public function legacyManageRedirect(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $manageable = $this->accessibleElections($user)
+            ->filter(fn (AjkElection $e) => $user->canManageAjkElection($e->block_id));
+
+        if ($manageable->count() === 1) {
+            return redirect()->route('polls.manage', $manageable->first());
+        }
+
+        return redirect()->route('polls.index');
     }
 }

@@ -1,19 +1,201 @@
 @extends('layouts.app')
-@section('title', 'Profil & Keluarga — RKAT Desa Setia Wira')
-@section('page_title', $user->isSuperadmin() ? 'Profil Saya' : 'Profil & Ahli Keluarga')
+@section('title', $ownPhotoExpired ? 'Wajib Gambar Selfie — RKAT' : 'Profil & Keluarga — RKAT Desa Setia Wira')
+@section('page_title', $ownPhotoExpired ? 'Wajib Gambar Profil' : ($user->isSuperadmin() ? 'Profil Saya' : 'Profil & Ahli Keluarga'))
 
 @section('content')
 <div class="space-y-6">
+    @if($ownPhotoExpired)
+        {{-- Mod Wajib Selfie / Gambar Profil Sahaja (tiada borang lain) --}}
+        <section class="max-w-md mx-auto bg-white rounded-2xl border border-amber-300 p-6 shadow-sm space-y-5 text-center">
+            <div class="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-left text-xs text-amber-950 space-y-1">
+                <div class="font-bold text-sm">
+                    {{ $user->avatar_path ? 'Gambar Profil Telah Tamat Tempoh (6 Bulan)' : 'Gambar Selfie Profil Diperlukan' }}
+                </div>
+                <p>
+                    Semua pengguna (<strong>Superadmin, Admin, Pengurus &amp; Penghuni</strong>) wajib mempunyai gambar profil terkini sebelum dapat menggunakan fungsi sistem.
+                </p>
+            </div>
+
+            <form method="POST" action="{{ route('profile.update') }}" enctype="multipart/form-data" class="space-y-5">
+                @csrf
+
+                <div class="flex flex-col items-center gap-3">
+                    <label for="selfie-avatar-input" class="relative group cursor-pointer" title="Ketik untuk ambil selfie">
+                        @if($user->avatar_path)
+                            <img id="selfie-avatar-preview" src="{{ asset('storage/' . $user->avatar_path) }}" alt="Foto profil"
+                                 class="w-32 h-32 rounded-full object-cover border-4 border-amber-400 shadow-sm">
+                        @else
+                            <div id="selfie-avatar-placeholder"
+                                 class="w-32 h-32 rounded-full bg-teal-50 text-teal-800 font-bold text-4xl flex items-center justify-center border-4 border-dashed border-amber-400">
+                                {{ mb_substr($user->name, 0, 1) }}
+                            </div>
+                            <img id="selfie-avatar-preview" src="" alt="Pratonton selfie"
+                                 class="hidden w-32 h-32 rounded-full object-cover border-4 border-emerald-500 shadow-sm">
+                        @endif
+                        <span class="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center border-2 border-white shadow-md group-hover:bg-teal-700 transition">
+                            <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                        </span>
+                    </label>
+
+                    <div>
+                        <div class="text-base font-bold text-slate-900">{{ $user->name }}</div>
+                        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">{{ $user->role }}</div>
+                    </div>
+                </div>
+
+                <input id="selfie-avatar-input" name="avatar" type="file" accept="image/*" required class="hidden"
+                       onchange="onSelfieSelected(this)">
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="openSelfiePicker(true)"
+                            class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold cursor-pointer transition">
+                        <svg class="w-4 h-4 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                        <span>Ambil Selfie</span>
+                    </button>
+                    <button type="button" onclick="openSelfiePicker(false)"
+                            class="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold cursor-pointer transition">
+                        <span>Pilih Gambar</span>
+                    </button>
+                </div>
+
+                <p id="selfie-status-text" class="text-xs text-slate-500">
+                    Ambil selfie menggunakan kamera depan atau pilih gambar yang jelas.
+                </p>
+
+                <button id="selfie-submit-btn" type="submit" disabled
+                        class="w-full touch-target px-5 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold text-sm transition cursor-pointer disabled:cursor-not-allowed">
+                    Simpan Gambar &amp; Masuk Sistem
+                </button>
+            </form>
+        </section>
+
+        <script>
+        function openSelfiePicker(useCamera) {
+            const input = document.getElementById('selfie-avatar-input');
+            if (!input) return;
+            if (useCamera) {
+                input.setAttribute('capture', 'user');
+            } else {
+                input.removeAttribute('capture');
+            }
+            input.click();
+        }
+
+        function onSelfieSelected(input) {
+            const file = input.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = document.getElementById('selfie-avatar-preview');
+                const placeholder = document.getElementById('selfie-avatar-placeholder');
+                if (img) {
+                    img.src = e.target.result;
+                    img.classList.remove('hidden', 'border-amber-400');
+                    img.classList.add('border-emerald-500');
+                }
+                if (placeholder) placeholder.classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+
+            const status = document.getElementById('selfie-status-text');
+            if (status) {
+                status.textContent = 'Gambar dipilih. Ketik Simpan Gambar & Masuk Sistem.';
+                status.classList.remove('text-slate-500');
+                status.classList.add('text-emerald-700', 'font-semibold');
+            }
+            const btn = document.getElementById('selfie-submit-btn');
+            if (btn) btn.disabled = false;
+        }
+        </script>
+    @else
     @if(session('photo_renewal_required') || $user->needsPhotoRenewal())
         <div class="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3.5 text-sm text-amber-950 flex items-start gap-3">
             <span class="text-lg leading-none" aria-hidden="true">!</span>
             <div>
-                <div class="font-bold">Pembaharuan Gambar Selfie 6 Bulan Diperlukan</div>
+                <div class="font-bold">Pembaharuan Gambar Ahli Keluarga 6 Bulan Diperlukan</div>
                 <p class="text-xs mt-0.5">
-                    {{ session('photo_renewal_required') ?? 'Sila kemas kini gambar selfie anda dan semua ahli keluarga setiap 6 bulan untuk terus mengakses papan pemuka.' }}
+                    {{ session('photo_renewal_required') ?? 'Sila kemas kini gambar ahli keluarga yang belum dimuat naik atau telah melebihi 6 bulan untuk terus menggunakan fungsi sistem.' }}
                 </p>
             </div>
         </div>
+    @endif
+
+    {{-- Mode Switcher (Moved from Header into Profile) --}}
+    @if($isStaffSwitcher)
+        @php
+            $staffRoleLabel = $user->role === 'admin' ? 'Admin' : 'Pengurus';
+            $hasResidentLink = $residentContext !== null;
+            $isOtherRkat = $hasResidentLink && $residentContext['rkat'] && (int) $residentContext['rkat']->id !== (int) $user->rkat_id;
+        @endphp
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900">Mod Paparan Akaun</h3>
+                    <p class="text-xs text-slate-500">
+                        Tukar antara mod pengurusan ({{ $user->rkat?->name ?? 'RKAT' }}) dan mod penghuni.
+                    </p>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">
+                    Aktif: {{ $activeMode === 'manage' ? $staffRoleLabel : 'Penghuni' }}
+                </span>
+            </div>
+
+            <form method="POST" action="{{ route('mode.switch') }}" class="grid grid-cols-2 gap-2.5">
+                @csrf
+                <button type="submit" name="mode" value="manage"
+                        class="touch-target px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer {{ $activeMode === 'manage' ? 'bg-teal-700 border-teal-700 text-white shadow-xs' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50' }}">
+                    Mod {{ $staffRoleLabel }}
+                </button>
+
+                @if($hasResidentLink)
+                    <button type="submit" name="mode" value="resident"
+                            class="touch-target px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer {{ $activeMode === 'resident' ? 'bg-teal-700 border-teal-700 text-white shadow-xs' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50' }}">
+                        {{ $isOtherRkat ? 'Penghuni (' . $residentContext['rkat']->name . ')' : 'Mod Penghuni' }}
+                    </button>
+                @else
+                    <button type="button" disabled
+                            class="touch-target px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed">
+                        Mod Penghuni
+                    </button>
+                @endif
+            </form>
+
+            @if($hasResidentLink)
+                <p class="text-[11px] text-slate-500">
+                    @if($isOtherRkat)
+                        Akaun ini dipautkan ke unit <strong>{{ $residentContext['unit']->unit_code }}</strong> di <strong>{{ $residentContext['rkat']->name }}</strong>. Menekan butang akan terus membawa anda ke RKAT tersebut.
+                    @else
+                        Akaun ini dipautkan ke unit <strong>{{ $residentContext['unit']->unit_code }}</strong> ({{ $residentContext['block']->name }}).
+                    @endif
+                </p>
+            @else
+                <p class="text-[11px] text-slate-500">
+                    Mod Penghuni tidak aktif kerana tiada unit penghuni dipautkan dengan nombor telefon akaun ini dalam mana-mana RKAT.
+                </p>
+            @endif
+        </section>
+    @elseif($returnStaffAccount)
+        <section class="bg-teal-50/70 rounded-2xl border border-teal-200 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h3 class="text-sm font-bold text-teal-950">Anda Sedang Dalam Mod Penghuni</h3>
+                <p class="text-xs text-teal-800">
+                    Kembali ke mod {{ $returnStaffAccount->role === 'admin' ? 'Admin' : 'Pengurus' }} untuk <strong>{{ $returnStaffAccount->rkat?->name ?? 'RKAT' }}</strong>.
+                </p>
+            </div>
+            <form method="POST" action="{{ route('mode.switch') }}" class="shrink-0">
+                @csrf
+                <button type="submit" name="mode" value="manage"
+                        class="touch-target px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold cursor-pointer">
+                    Kembali ke {{ $returnStaffAccount->role === 'admin' ? 'Admin' : 'Pengurus' }}
+                </button>
+            </form>
+        </section>
     @endif
 
     {{-- Profile Card --}}
@@ -51,16 +233,14 @@
                         @if($user->military_ic_no) &bull; {{ $user->military_ic_no }} @endif
                     </p>
                     <p class="text-[11px] text-slate-500 mt-1">Ketik gambar profil untuk buka kamera atau pilih dari galeri.</p>
-                    @if($user->role === 'member')
-                        @if($user->ownPhotoExpired())
-                            <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
-                                Gambar profil perlu dikemas kini
-                            </span>
-                        @else
-                            <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
-                                Sah sehingga {{ $user->photoExpiresAt()?->format('d/m/Y') }}
-                            </span>
-                        @endif
+                    @if($user->ownPhotoExpired())
+                        <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
+                            Gambar profil perlu dikemas kini
+                        </span>
+                    @else
+                        <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                            Sah sehingga {{ $user->photoExpiresAt()?->format('d/m/Y') }}
+                        </span>
                     @endif
                 </div>
             </div>
@@ -93,6 +273,44 @@
                 <p class="text-[11px] text-slate-500 -mt-2">
                     Nama dan no. telefon hanya paparan. Perubahan hanya boleh dibuat oleh <strong>Setiausaha blok</strong> atau <strong>Superadmin</strong>.
                 </p>
+            @endif
+
+            @if($unit && $user->currentOccupancy)
+                @php $occ = $user->currentOccupancy; @endphp
+                <div class="pt-3 border-t border-slate-100 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Maklumat Penghunian (TMR &amp; TKR)</h3>
+                            <p class="text-[11px] text-slate-500">Sila pastikan Tarikh Masuk Rumah (TMR) dan Tarikh Keluar Rumah (TKR) sentiasa dikemas kini.</p>
+                        </div>
+                        @if($occ->tkr_date)
+                            @if($occ->isTkrExpired())
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">TKR Tamat Tempoh</span>
+                            @elseif($occ->isTkrThisYear())
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">TKR Tamat Tahun Ini</span>
+                            @else
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">Aktif sehingga {{ $occ->tkr_date->format('d/m/Y') }}</span>
+                            @endif
+                        @else
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">TKR Belum Diisi</span>
+                        @endif
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="min-w-0">
+                            <label for="tmr_date" class="block text-sm font-medium text-slate-700 mb-1">TMR — Tarikh Masuk Rumah</label>
+                            <input id="tmr_date" name="tmr_date" type="date"
+                                   value="{{ old('tmr_date', $occ->tmr_date?->toDateString()) }}"
+                                   class="block w-full min-w-0 max-w-full box-border touch-target rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white">
+                        </div>
+                        <div class="min-w-0">
+                            <label for="tkr_date" class="block text-sm font-medium text-slate-700 mb-1">TKR — Tarikh Keluar Rumah</label>
+                            <input id="tkr_date" name="tkr_date" type="date"
+                                   value="{{ old('tkr_date', $occ->tkr_date?->toDateString()) }}"
+                                   class="block w-full min-w-0 max-w-full box-border touch-target rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white">
+                        </div>
+                    </div>
+                </div>
             @endif
 
             <button type="submit" class="touch-target px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm cursor-pointer">
@@ -362,4 +580,5 @@ document.addEventListener('DOMContentLoaded', () => {
     @endif
 });
 </script>
+    @endif
 @endsection
