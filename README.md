@@ -1,6 +1,8 @@
 # Panduan Pemasangan di Pelayan cPanel (Dari `git pull` ke Produksi)
 
-Panduan ini menerangkan langkah pemasangan sistem **RKAT Desa Setia Wira** daripada repositori Git ke pelayan **cPanel Shared Hosting** (PHP 8.2+ & MySQL).
+Panduan ini menerangkan langkah pemasangan sistem **RKAT Desa Setia Wira** daripada repositori Git ke pelayan **cPanel Shared Hosting** (**PHP 8.3** & MySQL).
+
+> **Penting:** Pastikan versi PHP untuk domain ini di cPanel ditetapkan kepada **PHP 8.3** melalui **MultiPHP Manager**. Jika arahan `php` di Terminal bukan versi 8.3, gunakan `/opt/cpanel/ea-php83/root/usr/bin/php`.
 
 ---
 
