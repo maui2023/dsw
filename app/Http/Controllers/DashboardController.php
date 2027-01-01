@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AjkElection;
+use App\Models\AjkElectionVote;
 use App\Models\Block;
 use App\Models\CommitteeAssignment;
 use App\Models\MaintenanceTicket;
@@ -77,12 +79,27 @@ class DashboardController extends Controller
                 ->get()
             : collect();
 
+        $ajkElection = AjkElection::where('rkat_id', $rkat?->id)
+            ->when($block, fn ($q) => $q->where('block_id', $block->id))
+            ->withCount(['positions', 'candidates'])
+            ->latest('year')
+            ->latest('id')
+            ->first();
+
+        $ajkElectionVotedCount = $ajkElection
+            ? AjkElectionVote::where('ajk_election_id', $ajkElection->id)
+                ->where('voter_user_id', $user->id)
+                ->count()
+            : 0;
+
         return view('dashboard', [
             'user' => $user,
             'rkat' => $rkat,
             'unit' => $unit,
             'block' => $block,
             'openPolls' => $openPolls,
+            'ajkElection' => $ajkElection,
+            'ajkElectionVotedCount' => $ajkElectionVotedCount,
             'recentTickets' => $recentTickets,
             'blockCommittees' => $blockCommittees,
             'blocks' => collect(),
@@ -131,6 +148,14 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
+        $ajkElection = AjkElection::where('rkat_id', $rkat?->id)
+            ->when($user->role === 'manager', fn ($q) => $q->whereIn('block_id', $managedIds))
+            ->with(['block'])
+            ->withCount(['positions', 'candidates'])
+            ->latest('year')
+            ->latest('id')
+            ->first();
+
         $staffStats = [
             'blocks_count' => $blocks->count(),
             'total_units' => $totalUnits,
@@ -139,7 +164,7 @@ class DashboardController extends Controller
             'occupancy_rate' => $totalUnits > 0 ? round(($occupiedUnits / $totalUnits) * 100, 1) : 0,
             'open_tickets' => (int) (($ticketCounts['submitted'] ?? 0) + ($ticketCounts['reviewed'] ?? 0) + ($ticketCounts['in_progress'] ?? 0) + ($ticketCounts['pending_parts'] ?? 0)),
             'completed_tickets' => (int) ($ticketCounts['completed'] ?? 0),
-            'open_polls' => $openPolls->count(),
+            'open_polls' => $openPolls->count() + ($ajkElection && $ajkElection->isOpen() ? 1 : 0),
         ];
 
         return view('dashboard', [
@@ -149,6 +174,8 @@ class DashboardController extends Controller
             'block' => $block,
             'blocks' => $blocks,
             'openPolls' => $openPolls,
+            'ajkElection' => $ajkElection,
+            'ajkElectionVoters' => $ajkElection?->uniqueVotersCount() ?? 0,
             'recentTickets' => $recentTickets,
             'staffStats' => $staffStats,
             'viewMode' => 'manage',
@@ -196,9 +223,9 @@ class DashboardController extends Controller
             'tickets_in_progress' => $ticketsInProgress,
             'tickets_pending' => $ticketsPending,
             'tickets_rejected' => $ticketsRejected,
-            'total_polls' => Poll::count(),
-            'open_polls' => Poll::where('status', 'open')->count(),
-            'total_votes' => PollVote::count(),
+            'total_polls' => Poll::count() + AjkElection::count(),
+            'open_polls' => Poll::where('status', 'open')->count() + AjkElection::where('status', 'open')->count(),
+            'total_votes' => PollVote::count() + AjkElectionVote::count(),
         ];
 
         $defaultRkat = $rkats->first();

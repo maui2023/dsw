@@ -1,10 +1,10 @@
 <?php
 
+use App\Http\Controllers\AjkElectionController;
 use App\Http\Controllers\Auth\OtpAuthController;
 use App\Http\Controllers\BlockManagementController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MaintenanceTicketController;
-use App\Http\Controllers\PollController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SuperadminRkatController;
 use App\Http\Controllers\SuperadminWasaplaController;
@@ -32,11 +32,17 @@ Route::middleware('auth')->group(function () {
         ->name('dashboard');
     Route::post('/mode/switch', [DashboardController::class, 'switchMode'])->name('mode.switch');
 
-    // Polls
-    Route::get('/polls', [PollController::class, 'index'])->name('polls.index');
-    Route::post('/polls', [PollController::class, 'store'])->name('polls.store');
-    Route::post('/polls/{poll}/vote', [PollController::class, 'vote'])->name('polls.vote');
-    Route::post('/polls/{poll}/close', [PollController::class, 'close'])->name('polls.close');
+    // Undian Khas Pemilihan AJK Blok J 2027
+    Route::get('/polls', [AjkElectionController::class, 'index'])->name('polls.index');
+    Route::get('/polls/vote', [AjkElectionController::class, 'voteForm'])->name('polls.vote');
+    Route::post('/polls/vote', [AjkElectionController::class, 'submitVote'])->name('polls.vote.submit');
+    Route::get('/polls/manage', [AjkElectionController::class, 'manage'])->name('polls.manage');
+    Route::post('/polls/status', [AjkElectionController::class, 'toggleStatus'])->name('polls.status');
+    Route::post('/polls/candidates', [AjkElectionController::class, 'addCandidate'])->name('polls.candidates.add');
+    Route::delete('/polls/candidates/{candidate}', [AjkElectionController::class, 'removeCandidate'])->name('polls.candidates.remove');
+    Route::post('/polls/positions', [AjkElectionController::class, 'addPosition'])->name('polls.positions.add');
+    Route::delete('/polls/positions/{position}', [AjkElectionController::class, 'removePosition'])->name('polls.positions.remove');
+    Route::post('/polls/positions/{position}/move', [AjkElectionController::class, 'movePosition'])->name('polls.positions.move');
 
     // Maintenance Tickets
     Route::get('/tickets', [MaintenanceTicketController::class, 'index'])->name('tickets.index');

@@ -92,23 +92,27 @@
     </section>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {{-- Active Polls --}}
+        {{-- Active Polls / AJK Election --}}
         <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
             <div class="flex items-center justify-between mb-4">
                 <h3 class="text-base font-bold text-slate-900">Undian Aktif</h3>
-                <a href="{{ route('polls.index') }}" class="text-xs font-semibold text-teal-700 hover:underline">Urus Undian &rarr;</a>
+                <a href="{{ route('polls.index') }}" class="text-xs font-semibold text-teal-700 hover:underline">Lihat Undian &rarr;</a>
             </div>
-            @forelse($openPolls as $poll)
-                <a href="{{ route('polls.index') }}" class="block p-3.5 rounded-xl border border-slate-200 hover:border-teal-400 transition mb-2.5 last:mb-0">
+            @if(!empty($ajkElection))
+                <a href="{{ route('polls.index') }}" class="block p-3.5 rounded-xl border border-teal-300 bg-teal-50/40 hover:border-teal-500 transition">
                     <div class="flex items-start justify-between gap-2">
-                        <div class="font-semibold text-sm text-slate-900">{{ $poll->title }}</div>
-                        <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 text-emerald-800">Dibuka</span>
+                        <div class="font-bold text-sm text-slate-900 leading-snug">{{ $ajkElection->title }}</div>
+                        <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium {{ $ajkElection->isOpen() ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700' }}">
+                            {{ $ajkElection->isOpen() ? 'Dibuka' : 'Ditutup' }}
+                        </span>
                     </div>
-                    <div class="text-xs text-slate-500 mt-1">{{ $poll->votes_count }} undian direkodkan</div>
+                    <div class="text-xs text-slate-600 mt-1.5">
+                        {{ $ajkElection->block?->name ?? 'Blok J' }} &bull; {{ $ajkElectionVoters ?? 0 }} pengundi &bull; {{ $ajkElection->positions_count }} jawatan &bull; {{ $ajkElection->candidates_count }} calon
+                    </div>
                 </a>
-            @empty
+            @else
                 <p class="text-sm text-slate-500">Tiada undian aktif.</p>
-            @endforelse
+            @endif
         </section>
 
         {{-- Recent Tickets --}}

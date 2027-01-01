@@ -112,6 +112,40 @@ class User extends Authenticatable
             ->exists();
     }
 
+    public function isKetuaBlokForBlock(?int $blockId): bool
+    {
+        if (! $blockId) {
+            return false;
+        }
+
+        return $this->committeeAssignments()
+            ->where('block_id', $blockId)
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) = ?', ['ketua blok']))
+            ->exists();
+    }
+
+    /**
+     * Ketua Blok dan Setiausaha semasa bagi blok tersebut boleh mengurus undian AJK.
+     */
+    public function canManageAjkElection(?int $blockId): bool
+    {
+        return $this->isKetuaBlokForBlock($blockId) || $this->isSetiausahaForBlock($blockId);
+    }
+
+    /**
+     * Hanya penghuni semasa blok tersebut boleh mengundi dalam undian khas blok.
+     */
+    public function canVoteInBlock(?int $blockId): bool
+    {
+        if (! $blockId || $this->isSuperadmin()) {
+            return false;
+        }
+
+        $unit = $this->currentOccupancy?->unit;
+
+        return $unit !== null && (int) $unit->block_id === (int) $blockId;
+    }
+
     /**
      * Hanya Superadmin dan Setiausaha blok boleh mengubah nama & no. telefon profil.
      */
