@@ -37,9 +37,11 @@ return [
 
     'wasapla' => [
         'demo_mode' => env('WASAPLA_DEMO_MODE', true),
-        'api_url' => env('WASAPLA_API_URL', 'https://wasapla.org/api/send-message'),
+        'matching_base_url' => env('WASAPLA_MATCHING_BASE_URL', 'https://api.wasapla.org/v1/instances/rkat-wasapla-org'),
         'api_key' => env('WASAPLA_API_KEY'),
-        'device_id' => env('WASAPLA_DEVICE_ID'),
+        'webhook_secret' => env('WASAPLA_WEBHOOK_SECRET'),
+        'paired_domain' => env('WASAPLA_PAIRED_DOMAIN', 'rkat.wasapla.org'),
+        'timeout' => (int) env('WASAPLA_TIMEOUT', 15),
     ],
 
 ];

@@ -16,6 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\EnsureRole::class,
             'photo.fresh' => \App\Http\Middleware\EnsurePhotoFresh::class,
         ]);
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/wasapla',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

@@ -1,8 +1,13 @@
 @extends('layouts.app')
-@section('title', 'Sahkan OTP — RKAT Desa Setia Wira')
+@section('title', 'Sahkan OTP — Rumah Keluarga Angkatan Tentera (RKAT)')
 
 @section('content')
 <div class="min-h-dvh bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 flex flex-col justify-center px-4 py-8">
+    <div class="text-center mb-5">
+        <img src="/icons/logo-rkat.png" alt="Logo Rumah Keluarga Angkatan Tentera (RKAT)"
+             class="w-20 h-20 mx-auto mb-2 object-contain drop-shadow-lg">
+        <div class="text-lg font-bold text-white leading-tight">Rumah Keluarga Angkatan Tentera (RKAT)</div>
+    </div>
     <div class="max-w-md w-full mx-auto bg-white rounded-2xl shadow-xl p-6 border border-slate-200">
         <div class="mb-5">
             <a href="{{ route('login') }}" class="text-xs font-medium text-teal-700 hover:underline">&larr; Tukar No. Rumah</a>

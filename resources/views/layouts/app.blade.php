@@ -9,7 +9,8 @@
     <meta name="apple-mobile-web-app-title" content="Desa Setia Wira">
     <meta name="mobile-web-app-capable" content="yes">
     <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+    <link rel="icon" type="image/png" href="/icons/icon-192.png">
+    <link rel="shortcut icon" href="/favicon.ico">
     <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <title>@yield('title', 'RKAT Desa Setia Wira')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -20,9 +21,7 @@
     {{-- Desktop Sidebar --}}
     <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-slate-900 text-slate-100">
         <div class="px-5 py-5 border-b border-slate-800 flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-white shrink-0">
-                DSW
-            </div>
+            <img src="/icons/logo-rkat.png" alt="Logo RKAT" class="w-10 h-10 object-contain shrink-0">
             <div class="min-w-0">
                 <div class="font-semibold text-sm truncate">{{ auth()->user()->rkat?->name ?? 'Desa Setia Wira' }}</div>
                 <div class="text-xs text-slate-400 uppercase tracking-wider">{{ auth()->user()->role }}</div>
@@ -87,7 +86,7 @@
         {{-- Mobile Top Bar --}}
         <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between md:px-8">
             <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center font-bold text-xs md:hidden shrink-0">DSW</div>
+                <img src="/icons/logo-rkat.png" alt="Logo RKAT" class="w-8 h-8 object-contain md:hidden shrink-0">
                 <div class="min-w-0">
                     <h1 class="text-base md:text-lg font-bold text-slate-900 truncate">@yield('page_title', 'Desa Setia Wira')</h1>
                     <p class="text-xs text-slate-500 truncate">{{ auth()->user()->name }}</p>
@@ -184,7 +183,7 @@
 {{-- PWA Install Popup (only shown when not installed and not dismissed) --}}
 <div id="pwa-install-popup" role="dialog" aria-label="Pasang Aplikasi" class="hidden fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto md:w-88 z-50 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-4">
     <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-sm shrink-0">DSW</div>
+        <img src="/icons/logo-rkat.png" alt="Logo RKAT" class="w-10 h-10 object-contain shrink-0">
         <div class="flex-1 min-w-0">
             <div class="font-bold text-sm">Pasang Aplikasi Desa Setia Wira</div>
             <p class="text-xs text-slate-300 mt-0.5">Akses lebih pantas terus dari skrin utama telefon anda.</p>

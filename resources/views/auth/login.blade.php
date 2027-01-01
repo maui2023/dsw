@@ -1,14 +1,13 @@
 @extends('layouts.app')
-@section('title', 'Log Masuk — RKAT Desa Setia Wira')
+@section('title', 'Log Masuk — Rumah Keluarga Angkatan Tentera (RKAT)')
 
 @section('content')
 <div class="min-h-dvh bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 flex flex-col justify-center px-4 py-8">
     <div class="max-w-md w-full mx-auto">
         <div class="text-center mb-6">
-            <div class="w-16 h-16 rounded-2xl bg-teal-600 text-white font-bold text-xl flex items-center justify-center mx-auto shadow-lg shadow-teal-900/40 mb-3">
-                DSW
-            </div>
-            <h1 class="text-2xl font-bold text-white">RKAT Desa Setia Wira</h1>
+            <img src="/icons/logo-rkat.png" alt="Logo Rumah Keluarga Angkatan Tentera (RKAT)"
+                 class="w-24 h-24 mx-auto mb-3 object-contain drop-shadow-lg">
+            <h1 class="text-2xl font-bold text-white leading-tight">Rumah Keluarga Angkatan Tentera (RKAT)</h1>
             <p class="text-sm text-teal-200/80 mt-1">Portal Penghuni, AJK &amp; Pengurusan Blok</p>
         </div>
 

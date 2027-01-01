@@ -7,9 +7,13 @@ use App\Http\Controllers\MaintenanceTicketController;
 use App\Http\Controllers\PollController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SuperadminRkatController;
+use App\Http\Controllers\WasaplaWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('login'));
+
+Route::post('/webhooks/wasapla', [WasaplaWebhookController::class, 'handle'])
+    ->name('webhooks.wasapla');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [OtpAuthController::class, 'showLogin'])->name('login');
