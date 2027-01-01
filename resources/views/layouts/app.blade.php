@@ -95,6 +95,20 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @if(in_array(auth()->user()->role, ['admin', 'manager'], true))
+                    @php $activeMode = session('view_mode', 'manage'); @endphp
+                    <form method="POST" action="{{ route('mode.switch') }}" class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200">
+                        @csrf
+                        <button type="submit" name="mode" value="manage"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer {{ $activeMode === 'manage' ? 'bg-teal-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                            {{ auth()->user()->role === 'admin' ? 'Admin' : 'Pengurus' }}
+                        </button>
+                        <button type="submit" name="mode" value="resident"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer {{ $activeMode === 'resident' ? 'bg-teal-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                            Penghuni
+                        </button>
+                    </form>
+                @endif
                 <form method="POST" action="{{ route('logout') }}" class="md:hidden">
                     @csrf
                     <button type="submit" class="touch-target px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">

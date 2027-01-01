@@ -87,6 +87,65 @@
 
     <div>{{ $units->links() }}</div>
 
+    {{-- Block Managers Management (Admin of same RKAT & Superadmin only) --}}
+    @if($user->canManageRkat($block->rkat_id))
+        <section class="bg-white rounded-2xl border border-teal-200 p-5 shadow-xs space-y-4">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Pengurus {{ $block->name }} (Akses Blok)</h3>
+                <p class="text-xs text-slate-500">Pengurus blok boleh menjadi penghuni sedia ada atau akaun staf baharu. Mereka hanya boleh mengurus {{ $block->name }} sahaja.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {{-- Assign existing resident/user --}}
+                <form method="POST" action="{{ route('blocks.managers.assign', $block) }}" class="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    @csrf
+                    <label class="block text-xs font-semibold text-slate-700">Lantik daripada Penghuni / Pengguna {{ $block->rkat->name }}</label>
+                    <div class="flex gap-2">
+                        <select name="user_id" required class="flex-1 touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                            @foreach($managerCandidates as $cand)
+                                <option value="{{ $cand->id }}">{{ $cand->name }} ({{ $cand->role === 'manager' ? 'Pengurus' : 'Penghuni' }})</option>
+                            @endforeach
+                        </select>
+                        <button type="submit" class="touch-target px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer">Lantik</button>
+                    </div>
+                </form>
+
+                {{-- Create new manager account --}}
+                <details class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <summary class="text-xs font-semibold text-teal-800 cursor-pointer">+ Cipta Akaun Pengurus Baharu</summary>
+                    <form method="POST" action="{{ route('blocks.managers.create', $block) }}" class="mt-3 space-y-2">
+                        @csrf
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input name="name" type="text" required placeholder="Nama Penuh" class="rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white">
+                            <input name="email" type="email" required placeholder="Emel" class="rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white">
+                            <input name="phone" type="text" placeholder="No. WhatsApp" class="rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white">
+                            <input name="password" type="password" required placeholder="Kata Laluan (min 6)" class="rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white">
+                        </div>
+                        <button type="submit" class="touch-target px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">Cipta &amp; Tugaskan</button>
+                    </form>
+                </details>
+            </div>
+
+            <div class="divide-y divide-slate-100">
+                @forelse($block->managers as $mgr)
+                    <div class="py-2.5 flex items-center justify-between gap-2 text-sm">
+                        <div>
+                            <span class="font-semibold text-slate-900">{{ $mgr->name }}</span>
+                            <span class="text-xs text-slate-500">({{ $mgr->email ?? $mgr->phone_e164 ?? 'Penghuni' }})</span>
+                        </div>
+                        <form method="POST" action="{{ route('blocks.managers.remove', [$block, $mgr]) }}">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="text-xs font-semibold text-rose-700 hover:underline cursor-pointer">Keluarkan</button>
+                        </form>
+                    </div>
+                @empty
+                    <p class="text-sm text-slate-500">Belum ada pengurus dilantik untuk {{ $block->name }}.</p>
+                @endforelse
+            </div>
+        </section>
+    @endif
+
     {{-- Dynamic Committee Management --}}
     <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
         <h3 class="text-base font-bold text-slate-900">Jawatan Kuasa (AJK) {{ $block->name }}</h3>

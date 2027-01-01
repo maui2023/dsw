@@ -21,8 +21,10 @@ class MaintenanceTicketController extends Controller
         if ($user->role === 'member') {
             $query->where('user_id', $user->id);
         } elseif ($user->role === 'manager') {
-            $managedIds = $user->managedBlocks()->pluck('blocks.id');
-            $query->whereIn('block_id', $managedIds);
+            $managedIds = $user->managedBlockIds();
+            $query->where(function ($sub) use ($managedIds, $user) {
+                $sub->whereIn('block_id', $managedIds)->orWhere('user_id', $user->id);
+            });
         }
 
         $tickets = $query->paginate(15);
@@ -52,6 +54,7 @@ class MaintenanceTicketController extends Controller
         if (! $blockId) {
             return back()->withErrors(['block_id' => 'Sila pilih blok untuk laporan ini.']);
         }
+        abort_unless(Block::where('id', $blockId)->where('rkat_id', $user->rkat_id)->exists(), 403, 'Blok tidak sah untuk RKAT anda.');
 
         $photoPath = null;
         if ($request->hasFile('photo')) {
@@ -86,13 +89,13 @@ class MaintenanceTicketController extends Controller
     public function show(Request $request, MaintenanceTicket $ticket): View
     {
         $user = $request->user();
-        if ($user->role === 'member' && $ticket->user_id !== $user->id) {
+        if (! $user->isSuperadmin() && (int) $ticket->rkat_id !== (int) $user->rkat_id) {
             abort(403);
         }
-        if ($user->role === 'manager' && ! $user->canManageBlock($ticket->block_id)) {
+        if ($user->role === 'member' && (int) $ticket->user_id !== (int) $user->id) {
             abort(403);
         }
-        if (! $user->isSuperadmin() && $ticket->rkat_id !== $user->rkat_id) {
+        if ($user->role === 'manager' && ! $user->canManageBlock($ticket->block_id) && (int) $ticket->user_id !== (int) $user->id) {
             abort(403);
         }
 
@@ -104,7 +107,7 @@ class MaintenanceTicketController extends Controller
     public function updateStatus(Request $request, MaintenanceTicket $ticket): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->isStaff() && $user->canManageBlock($ticket->block_id), 403);
+        abort_unless(in_array($user->role, ['admin', 'manager'], true) && $user->canManageBlock($ticket->block_id), 403);
 
         $validated = $request->validate([
             'status' => ['required', 'in:submitted,reviewed,in_progress,pending_parts,completed,rejected'],

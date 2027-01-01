@@ -25,6 +25,16 @@ class PollController extends Controller
                     $sub->where('block_id', $unit->block_id)->orWhereNull('block_id');
                 });
             })
+            ->when($user->role === 'manager', function ($q) use ($user, $unit) {
+                $allowedBlockIds = $user->managedBlockIds();
+                if ($unit) {
+                    $allowedBlockIds[] = $unit->block_id;
+                }
+                $allowedBlockIds = array_unique($allowedBlockIds);
+                $q->where(function ($sub) use ($allowedBlockIds) {
+                    $sub->whereIn('block_id', $allowedBlockIds)->orWhereNull('block_id');
+                });
+            })
             ->with(['options' => fn ($q) => $q->withCount('votes'), 'block', 'creator'])
             ->withCount('votes')
             ->latest()
@@ -39,7 +49,10 @@ class PollController extends Controller
             ->map(fn ($items) => $items->pluck('poll_option_id')->all());
 
         $blocks = $user->isStaff()
-            ? Block::where('rkat_id', $rkatId)->orderBy('code')->get()
+            ? Block::where('rkat_id', $rkatId)
+                ->when($user->role === 'manager', fn ($q) => $q->whereIn('id', $user->managedBlockIds()))
+                ->orderBy('code')
+                ->get()
             : collect();
 
         return view('polls.index', compact('polls', 'userVotedOptions', 'blocks', 'user'));
@@ -62,8 +75,14 @@ class PollController extends Controller
             'options.*' => ['required', 'string', 'max:200'],
         ]);
 
+        // Strict RLS: Manager cannot create RKAT-wide polls or polls for unassigned blocks
+        if ($user->role === 'manager') {
+            abort_if($validated['scope_type'] === 'all_rkat', 403, 'Pengurus blok tidak boleh mencipta undian keseluruhan RKAT.');
+            abort_if(empty($validated['block_id']), 403, 'Sila pilih blok yang diamanahkan.');
+        }
+
         if ($validated['block_id'] && ! $user->canManageBlock((int) $validated['block_id'])) {
-            abort(403, 'Anda hanya boleh mencipta undian untuk blok yang ditugaskan.');
+            abort(403, 'Anda hanya boleh mencipta undian untuk blok yang ditugaskan dalam RKAT anda.');
         }
 
         $poll = Poll::create([
@@ -94,7 +113,15 @@ class PollController extends Controller
     {
         $user = $request->user();
         abort_if($user->isSuperadmin(), 403, 'Superadmin tidak mengundi.');
-        abort_unless($poll->rkat_id === $user->rkat_id, 403);
+        abort_unless((int) $poll->rkat_id === (int) $user->rkat_id, 403);
+
+        // Strict RLS: Block-scoped poll can only be voted by residents/managers of that block (or admin of same RKAT)
+        if ($poll->block_id !== null && $user->role !== 'admin') {
+            $unit = $user->currentOccupancy?->unit;
+            $livesInBlock = $unit && (int) $unit->block_id === (int) $poll->block_id;
+            $managesBlock = $user->canManageBlock($poll->block_id);
+            abort_unless($livesInBlock || $managesBlock, 403, 'Undian ini terhad kepada penghuni blok berkenaan sahaja.');
+        }
 
         if (! $poll->isOpen()) {
             return back()->withErrors(['poll' => 'Undian ini telah ditutup.']);
@@ -151,7 +178,10 @@ class PollController extends Controller
     {
         $user = $request->user();
         abort_unless(in_array($user->role, ['admin', 'manager'], true), 403);
-        if ($poll->block_id && ! $user->canManageBlock($poll->block_id)) {
+        abort_unless((int) $poll->rkat_id === (int) $user->rkat_id, 403);
+        if ($poll->block_id === null) {
+            abort_unless($user->role === 'admin', 403, 'Hanya Admin RKAT boleh menutup undian keseluruhan RKAT.');
+        } elseif (! $user->canManageBlock($poll->block_id)) {
             abort(403);
         }
 

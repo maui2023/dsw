@@ -198,4 +198,75 @@ class RkatMvpTest extends TestCase
             'relationship' => 'Anak',
         ])->assertForbidden();
     }
+
+    public function test_admin_is_strictly_scoped_to_own_rkat_and_can_manage_block_managers(): void
+    {
+        $otherRkat = Rkat::create([
+            'name' => 'RKAT Luar',
+            'slug' => 'rkat-luar',
+            'is_active' => true,
+        ]);
+        $otherBlock = Block::create([
+            'rkat_id' => $otherRkat->id,
+            'code' => 'A',
+            'name' => 'Blok A',
+            'is_active' => true,
+        ]);
+
+        $adminDsw = User::where('email', 'admin@dsw.test')->first();
+        $this->actingAs($adminDsw);
+
+        // Cannot access another RKAT via query param or direct block URL
+        $this->get(route('blocks.index', ['rkat_id' => $otherRkat->id]))->assertForbidden();
+        $this->get(route('blocks.show', $otherBlock))->assertForbidden();
+
+        // Can switch between Admin mode and Resident mode
+        $this->post(route('mode.switch'), ['mode' => 'manage'])->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertSee('Papan Pemuka Admin');
+        $this->post(route('mode.switch'), ['mode' => 'resident'])->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertDontSee('Papan Pemuka Admin');
+
+        // Can assign a resident from same RKAT as manager of Blok A, then remove them
+        $blockA = Block::where('rkat_id', $adminDsw->rkat_id)->where('code', 'A')->first();
+        $resident = Unit::where('unit_code', 'J-1-1')->first()->currentOccupancy->user;
+
+        $this->post(route('blocks.managers.assign', $blockA), [
+            'user_id' => $resident->id,
+        ])->assertSessionHasNoErrors();
+
+        $resident->refresh();
+        $this->assertSame('manager', $resident->role);
+        $this->assertTrue($resident->canManageBlock($blockA->id));
+
+        // Cannot assign manager to another RKAT block
+        $this->post(route('blocks.managers.assign', $otherBlock), [
+            'user_id' => $resident->id,
+        ])->assertForbidden();
+
+        // Removing manager who is also a resident reverts role to member
+        $this->delete(route('blocks.managers.remove', [$blockA, $resident]))->assertSessionHasNoErrors();
+        $resident->refresh();
+        $this->assertSame('member', $resident->role);
+    }
+
+    public function test_manager_cannot_manage_other_managers_or_create_all_rkat_polls(): void
+    {
+        $managerJ = User::where('email', 'pengurus.j@dsw.test')->first();
+        $blockJ = Block::where('rkat_id', $managerJ->rkat_id)->where('code', 'J')->first();
+        $resident = Unit::where('unit_code', 'J-1-2')->first()->currentOccupancy->user;
+
+        $this->actingAs($managerJ);
+
+        // Manager cannot assign or create managers
+        $this->post(route('blocks.managers.assign', $blockJ), [
+            'user_id' => $resident->id,
+        ])->assertForbidden();
+
+        // Manager cannot create all_rkat poll
+        $this->post(route('polls.store'), [
+            'title' => 'Undian Global Tidak Sah',
+            'scope_type' => 'all_rkat',
+            'options' => ['Ya', 'Tidak'],
+        ])->assertForbidden();
+    }
 }

@@ -23,6 +23,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [OtpAuthController::class, 'logout'])->name('logout');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('/mode/switch', [DashboardController::class, 'switchMode'])->name('mode.switch');
 
     // Polls
     Route::get('/polls', [PollController::class, 'index'])->name('polls.index');
@@ -52,6 +53,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/blocks/{block}/committee-roles', [BlockManagementController::class, 'storeCommitteeRole'])->name('blocks.committee-roles.store');
         Route::post('/blocks/{block}/committees', [BlockManagementController::class, 'assignCommittee'])->name('blocks.committees.assign');
         Route::delete('/committees/{assignment}', [BlockManagementController::class, 'removeCommittee'])->name('blocks.committees.remove');
+
+        // Block Manager management (Admin of same RKAT & Superadmin only)
+        Route::middleware('role:superadmin,admin')->group(function () {
+            Route::post('/blocks/{block}/managers', [BlockManagementController::class, 'assignManager'])->name('blocks.managers.assign');
+            Route::post('/blocks/{block}/managers/create', [BlockManagementController::class, 'createManager'])->name('blocks.managers.create');
+            Route::delete('/blocks/{block}/managers/{manager}', [BlockManagementController::class, 'removeManager'])->name('blocks.managers.remove');
+        });
     });
 
     // Superadmin RKAT Management

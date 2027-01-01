@@ -26,6 +26,9 @@
                         </span>
                     </div>
                     <p class="text-xs text-slate-500">{{ $rkat->name }}</p>
+                    <p class="text-[11px] text-teal-700 mt-1 truncate">
+                        Pengurus: {{ $block->managers->count() > 0 ? $block->managers->pluck('name')->join(', ') : 'Belum dilantik' }}
+                    </p>
                 </div>
 
                 <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-center">

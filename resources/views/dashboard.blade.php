@@ -1,10 +1,12 @@
 @extends('layouts.app')
-@section('title', $user->isSuperadmin() ? 'Analitik Global — Superadmin' : 'Utama — ' . ($rkat->name ?? 'RKAT Desa Setia Wira'))
-@section('page_title', $user->isSuperadmin() ? 'Analitik Global' : ($rkat->name ?? 'Desa Setia Wira'))
+@section('title', $user->isSuperadmin() ? 'Analitik Global — Superadmin' : (($viewMode ?? '') === 'manage' ? 'Pengurusan — ' . ($rkat->name ?? 'RKAT') : 'Utama — ' . ($rkat->name ?? 'RKAT Desa Setia Wira')))
+@section('page_title', $user->isSuperadmin() ? 'Analitik Global' : (($viewMode ?? '') === 'manage' ? ($user->role === 'admin' ? 'Mod Admin — ' : 'Mod Pengurus — ') . ($rkat->name ?? '') : ($rkat->name ?? 'Desa Setia Wira')))
 
 @section('content')
 @if($user->isSuperadmin())
     @include('partials.superadmin-analytics')
+@elseif(($viewMode ?? 'resident') === 'manage')
+    @include('partials.staff-dashboard')
 @else
 <div class="space-y-6">
     {{-- Hero / Resident Identity Card --}}

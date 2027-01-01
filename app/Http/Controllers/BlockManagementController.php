@@ -14,6 +14,7 @@ use App\Services\ResidentExcelImporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
 class BlockManagementController extends Controller
@@ -23,6 +24,10 @@ class BlockManagementController extends Controller
         $user = $request->user();
         abort_unless($user->isStaff(), 403);
 
+        if ($request->filled('rkat_id') && ! $user->isSuperadmin()) {
+            abort_unless((int) $request->input('rkat_id') === (int) $user->rkat_id, 403, 'Anda hanya boleh mengakses RKAT anda sendiri.');
+        }
+
         $rkatId = $user->isSuperadmin() && $request->filled('rkat_id')
             ? (int) $request->input('rkat_id')
             : $user->rkat_id;
@@ -30,6 +35,7 @@ class BlockManagementController extends Controller
         $rkat = Rkat::findOrFail($rkatId);
 
         $blocksQuery = Block::where('rkat_id', $rkat->id)
+            ->with(['managers'])
             ->withCount([
                 'units',
                 'units as occupied_units_count' => fn ($q) => $q->where('status', 'occupied'),
@@ -38,7 +44,7 @@ class BlockManagementController extends Controller
             ->orderBy('code');
 
         if ($user->role === 'manager') {
-            $blocksQuery->whereIn('id', $user->managedBlocks()->pluck('blocks.id'));
+            $blocksQuery->whereIn('id', $user->managedBlockIds());
         }
 
         $blocks = $blocksQuery->get();
@@ -83,9 +89,21 @@ class BlockManagementController extends Controller
             ->with(['role', 'user.currentOccupancy.unit'])
             ->get();
 
-        $occupiedResidents = User::whereHas('currentOccupancy.unit', fn ($q) => $q->where('block_id', $block->id))
+        $occupiedResidents = User::where('rkat_id', $block->rkat_id)
+            ->whereHas('currentOccupancy.unit', fn ($q) => $q->where('block_id', $block->id))
             ->orderBy('name')
             ->get();
+
+        $block->load('managers');
+
+        // Candidates for Block Manager assignment (same RKAT only, exclude superadmin)
+        $managerCandidates = $user->canManageRkat($block->rkat_id)
+            ? User::where('rkat_id', $block->rkat_id)
+                ->whereIn('role', ['member', 'manager'])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get()
+            : collect();
 
         return view('blocks.show', compact(
             'block',
@@ -95,6 +113,7 @@ class BlockManagementController extends Controller
             'committeeRoles',
             'committees',
             'occupiedResidents',
+            'managerCandidates',
             'user'
         ));
     }
@@ -215,6 +234,12 @@ class BlockManagementController extends Controller
             'user_id' => ['required', 'integer', 'exists:users,id'],
         ]);
 
+        // Strict RLS: role and user must belong to the same RKAT & block scope
+        $role = CommitteeRole::findOrFail($validated['committee_role_id']);
+        $targetUser = User::findOrFail($validated['user_id']);
+        abort_unless($role->rkat_id === $block->rkat_id && ($role->block_id === null || $role->block_id === $block->id), 403);
+        abort_unless($targetUser->rkat_id === $block->rkat_id && $targetUser->role !== 'superadmin', 403);
+
         CommitteeAssignment::create([
             'block_id' => $block->id,
             'committee_role_id' => $validated['committee_role_id'],
@@ -237,5 +262,78 @@ class BlockManagementController extends Controller
         ]);
 
         return back()->with('success', 'Jawatan AJK telah ditamatkan.');
+    }
+
+    public function assignManager(Request $request, Block $block): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->canManageRkat($block->rkat_id), 403, 'Hanya Admin RKAT ini atau Superadmin boleh melantik pengurus blok.');
+
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+
+        $target = User::findOrFail($validated['user_id']);
+        abort_unless(
+            (int) $target->rkat_id === (int) $block->rkat_id && in_array($target->role, ['member', 'manager'], true),
+            403,
+            'Pengguna yang dipilih mestilah daripada RKAT yang sama.'
+        );
+
+        DB::transaction(function () use ($block, $target) {
+            if ($target->role === 'member') {
+                $target->update(['role' => 'manager']);
+            }
+            $block->managers()->syncWithoutDetaching([$target->id]);
+        });
+
+        return back()->with('success', "{$target->name} telah dilantik sebagai Pengurus {$block->name}.");
+    }
+
+    public function createManager(Request $request, Block $block): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->canManageRkat($block->rkat_id), 403, 'Hanya Admin RKAT ini atau Superadmin boleh mencipta pengurus blok.');
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'email' => ['required', 'email', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'password' => ['required', 'string', 'min:6'],
+        ]);
+
+        DB::transaction(function () use ($block, $validated) {
+            $manager = User::create([
+                'rkat_id' => $block->rkat_id,
+                'role' => 'manager',
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone_e164' => PhoneNormalizer::toE164($validated['phone'] ?? null),
+                'password' => Hash::make($validated['password']),
+                'is_active' => true,
+            ]);
+
+            $block->managers()->attach($manager->id);
+        });
+
+        return back()->with('success', "Akaun Pengurus {$block->name} berjaya dicipta.");
+    }
+
+    public function removeManager(Request $request, Block $block, User $manager): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->canManageRkat($block->rkat_id), 403, 'Hanya Admin RKAT ini atau Superadmin boleh menamatkan pengurus blok.');
+        abort_unless((int) $manager->rkat_id === (int) $block->rkat_id, 403);
+
+        DB::transaction(function () use ($block, $manager) {
+            $block->managers()->detach($manager->id);
+
+            // If manager has no remaining blocks and is a resident, revert role to member safely
+            if ($manager->role === 'manager' && $manager->managedBlocks()->count() === 0 && $manager->isResident()) {
+                $manager->update(['role' => 'member']);
+            }
+        });
+
+        return back()->with('success', "{$manager->name} telah dikeluarkan daripada pengurusan {$block->name}.");
     }
 }

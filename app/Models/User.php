@@ -107,7 +107,21 @@ class User extends Authenticatable
             return Block::where('id', $blockId)->where('rkat_id', $this->rkat_id)->exists();
         }
         if ($this->role === 'manager') {
-            return $this->managedBlocks()->where('blocks.id', $blockId)->exists();
+            return $this->managedBlocks()
+                ->where('blocks.id', $blockId)
+                ->where('blocks.rkat_id', $this->rkat_id)
+                ->exists();
+        }
+        return false;
+    }
+
+    public function canManageRkat(int $rkatId): bool
+    {
+        if ($this->isSuperadmin()) {
+            return true;
+        }
+        if ($this->role === 'admin') {
+            return (int) $this->rkat_id === $rkatId;
         }
         return false;
     }
@@ -115,5 +129,24 @@ class User extends Authenticatable
     public function currentUnit(): ?Unit
     {
         return $this->currentOccupancy?->unit;
+    }
+
+    public function isResident(): bool
+    {
+        return $this->currentOccupancy()->exists();
+    }
+
+    public function managedBlockIds(): array
+    {
+        if ($this->role === 'manager') {
+            return $this->managedBlocks()
+                ->where('blocks.rkat_id', $this->rkat_id)
+                ->pluck('blocks.id')
+                ->all();
+        }
+        if ($this->role === 'admin') {
+            return Block::where('rkat_id', $this->rkat_id)->pluck('id')->all();
+        }
+        return [];
     }
 }

@@ -132,8 +132,8 @@ Sistem ini ialah aplikasi SaaS pengurusan perumahan/kuarters (termasuk RKAT) yan
 | Peranan | Skop Akses | Keupayaan Utama |
 | :--- | :--- | :--- |
 | **Superadmin** | Semua tenant / seluruh sistem | Lihat **papan pemuka analitik global** (carta donut penghunian & kerosakan, graf bar blok), urus/tambah RKAT lain, lihat senarai blok & pantau sistem. *Tidak* mencipta undian, *tidak* menghantar laporan kerosakan, dan profil peribadi sahaja (tiada profil keluarga). |
-| **Admin** | Semua blok dalam kawasan yang diurus | Urus semua blok, lantik/tukar pengurus blok, import Excel penghuni, pantau semua undian & laporan kerosakan, tetapan jawatan AJK lalai. |
-| **Pengurus (Block Manager)** | Blok yang ditugaskan sahaja | Urus keluar masuk penghuni (check-in/check-out/pemilikan), kemas kini status `RUMAH KOSONG`, pantau laporan kerosakan & undian blok sendiri. |
+| **Admin** | Semua blok dalam **RKAT sendiri sahaja** | Boleh menjadi penghuni (**suis Mod Admin / Mod Penghuni**), urus semua blok & penghuni RKAT sendiri, **lantik/cipta/keluarkan pengurus bagi setiap blok**, import Excel, pantau undian & laporan kerosakan RKAT sendiri. Disekat sepenuhnya daripada mengakses RKAT lain (RLS ketat). |
+| **Pengurus (Block Manager)** | Blok yang diamanahkan sahaja | Boleh menjadi penghuni (**suis Mod Pengurus / Mod Penghuni**), urus keluar masuk penghuni, status `RUMAH KOSONG`, AJK, laporan kerosakan & undian bagi blok yang diamanahkan sahaja. Tidak boleh melantik pengurus atau mengakses blok/RKAT lain. |
 | **Ahli / Penghuni (AJK)** | Unit & blok sendiri | Log masuk OTP, kemas kini profil (gambar, ahli keluarga), mengundi dalam undian yang layak, hantar & pantau status laporan kerosakan. |
 
 > **Nota Penting:** Setiap penghuni aktif secara automatik berada dalam pool AJK/ahli blok, manakala jawatan khusus (Ketua Blok, Penolong, Bendahari Kutipan, dll.) boleh ditambah secara dinamik dan **tidak semestinya sama** antara blok.
