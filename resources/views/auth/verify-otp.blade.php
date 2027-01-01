@@ -2,7 +2,7 @@
 @section('title', 'Sahkan OTP — Rumah Keluarga Angkatan Tentera (RKAT)')
 
 @section('content')
-<div class="min-h-dvh bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 flex flex-col justify-center px-4 py-8">
+<div class="safe-area-auth min-h-dvh bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 flex flex-col justify-center px-4">
     <div class="text-center mb-5">
         <img src="/icons/logo-rkat.png" alt="Logo Rumah Keluarga Angkatan Tentera (RKAT)"
              class="w-20 h-20 mx-auto mb-2 object-contain drop-shadow-lg">

@@ -156,6 +156,25 @@ class MaintenanceTicketController extends Controller
     public function show(Request $request, MaintenanceTicket $ticket): View
     {
         $user = $request->user();
+        $this->authorizeTicketAccess($user, $ticket);
+
+        $ticket->load(['block', 'unit', 'user', 'updates.user', 'attachments']);
+
+        return view('tickets.show', compact('ticket', 'user'));
+    }
+
+    public function print(Request $request, MaintenanceTicket $ticket): View
+    {
+        $user = $request->user();
+        $this->authorizeTicketAccess($user, $ticket);
+
+        $ticket->load(['rkat', 'block', 'unit', 'user', 'updates.user', 'attachments']);
+
+        return view('tickets.print', compact('ticket', 'user'));
+    }
+
+    private function authorizeTicketAccess($user, MaintenanceTicket $ticket): void
+    {
         if (! $user->isSuperadmin() && (int) $ticket->rkat_id !== (int) $user->rkat_id) {
             abort(403);
         }
@@ -165,10 +184,6 @@ class MaintenanceTicketController extends Controller
         if ($user->role === 'manager' && ! $user->canManageBlock($ticket->block_id) && (int) $ticket->user_id !== (int) $user->id) {
             abort(403);
         }
-
-        $ticket->load(['block', 'unit', 'user', 'updates.user', 'attachments']);
-
-        return view('tickets.show', compact('ticket', 'user'));
     }
 
     public function updateStatus(Request $request, MaintenanceTicket $ticket): RedirectResponse

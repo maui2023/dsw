@@ -84,7 +84,7 @@
     {{-- Main Content Area --}}
     <div class="flex-1 md:pl-64 flex flex-col min-h-dvh">
         {{-- Mobile Top Bar --}}
-        <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between md:px-8">
+        <header class="mobile-top-bar sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 pb-3 flex items-center justify-between md:px-8 md:py-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <img src="/icons/logo-rkat.png" alt="Logo RKAT" class="w-8 h-8 object-contain md:hidden shrink-0">
                 <div class="min-w-0">

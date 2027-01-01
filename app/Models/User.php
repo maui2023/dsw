@@ -100,6 +100,42 @@ class User extends Authenticatable
         return in_array($this->role, ['superadmin', 'admin', 'manager'], true);
     }
 
+    public function isSetiausahaForBlock(?int $blockId): bool
+    {
+        if (! $blockId) {
+            return false;
+        }
+
+        return $this->committeeAssignments()
+            ->where('block_id', $blockId)
+            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) = ?', ['setiausaha']))
+            ->exists();
+    }
+
+    /**
+     * Hanya Superadmin dan Setiausaha blok boleh mengubah nama & no. telefon profil.
+     */
+    public function canEditIdentityOf(User $target): bool
+    {
+        if ($this->isSuperadmin()) {
+            return true;
+        }
+
+        $targetBlockId = $target->currentOccupancy?->unit?->block_id;
+
+        return $this->isSetiausahaForBlock($targetBlockId);
+    }
+
+    /**
+     * Hanya Setiausaha bagi blok tersebut boleh memadam rekod ahli keluarga.
+     */
+    public function canDeleteFamilyMember(FamilyMember $member): bool
+    {
+        $blockId = $member->unit?->block_id ?? $member->user?->currentOccupancy?->unit?->block_id;
+
+        return $this->isSetiausahaForBlock($blockId);
+    }
+
     public function canManageBlock(int $blockId): bool
     {
         if ($this->isSuperadmin()) {

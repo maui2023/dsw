@@ -59,15 +59,32 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">Nama Penuh</label>
-                    <input name="name" type="text" value="{{ old('name', $user->name) }}" required
-                           class="w-full touch-target rounded-xl border border-slate-300 px-3.5 py-2 text-sm">
+                    @if($canEditIdentity)
+                        <input name="name" type="text" value="{{ old('name', $user->name) }}" required
+                               class="w-full touch-target rounded-xl border border-slate-300 px-3.5 py-2 text-sm">
+                    @else
+                        <div class="w-full touch-target flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-800">
+                            {{ $user->name }}
+                        </div>
+                    @endif
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">No. Telefon WhatsApp</label>
-                    <input name="phone" type="text" value="{{ old('phone', $user->phone_e164) }}" placeholder="0123456789"
-                           class="w-full touch-target rounded-xl border border-slate-300 px-3.5 py-2 text-sm">
+                    @if($canEditIdentity)
+                        <input name="phone" type="text" value="{{ old('phone', $user->phone_e164) }}" placeholder="0123456789"
+                               class="w-full touch-target rounded-xl border border-slate-300 px-3.5 py-2 text-sm">
+                    @else
+                        <div class="w-full touch-target flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-mono font-semibold text-slate-800">
+                            {{ $user->phone_e164 ?: '-' }}
+                        </div>
+                    @endif
                 </div>
             </div>
+            @if(!$canEditIdentity)
+                <p class="text-[11px] text-slate-500 -mt-2">
+                    Nama dan no. telefon hanya paparan. Perubahan hanya boleh dibuat oleh <strong>Setiausaha blok</strong> atau <strong>Superadmin</strong>.
+                </p>
+            @endif
 
             <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
                 <label class="block text-sm font-semibold text-slate-800">Gambar Selfie / Profil (Rekod 6 Bulan)</label>
@@ -93,42 +110,24 @@
     {{-- Family Members (Hidden for Superadmin) --}}
     @if(!$user->isSuperadmin())
     <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-        <div>
-            <h3 class="text-base font-bold text-slate-900">Senarai Ahli Keluarga / Tanggungan</h3>
-            <p class="text-xs text-slate-500">Setiap ahli keluarga juga perlu mempunyai gambar terkini (diperbaharui setiap 6 bulan).</p>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Senarai Ahli Keluarga / Tanggungan</h3>
+                <p class="text-xs text-slate-500">Setiap ahli keluarga juga perlu mempunyai gambar terkini (diperbaharui setiap 6 bulan).</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Rekod ahli keluarga yang telah ditambah hanya boleh dipadam oleh <strong>Setiausaha blok</strong>.</p>
+            </div>
+            <button type="button" onclick="openAddFamilyModal()"
+                    class="touch-target inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs sm:text-sm px-4 py-2 cursor-pointer shrink-0">
+                + Tambah Ahli
+            </button>
         </div>
-
-        <form method="POST" action="{{ route('profile.family.store') }}" enctype="multipart/form-data" class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-            @csrf
-            <input type="hidden" name="photo_data" id="new-family-photo-data">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input name="name" type="text" required placeholder="Nama Ahli Keluarga" class="touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                <select name="relationship" required class="touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                    <option value="Pasangan">Pasangan</option>
-                    <option value="Anak">Anak</option>
-                    <option value="Ibu / Bapa">Ibu / Bapa</option>
-                    <option value="Tanggungan Lain">Tanggungan Lain</option>
-                </select>
-                <input name="age" type="number" min="0" max="120" placeholder="Umur" class="touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="openCameraModal('new-family-photo-data', 'new-family-preview', null, 'user')"
-                        class="touch-target px-3 py-1.5 rounded-lg bg-teal-700 text-white text-xs font-semibold cursor-pointer">
-                    Snap Selfie
-                </button>
-                <label class="touch-target inline-flex items-center px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">
-                    Upload Gambar
-                    <input name="photo" type="file" accept="image/*" class="hidden" onchange="previewFile(this, 'new-family-preview', null)">
-                </label>
-                <img id="new-family-preview" src="" alt="Pratonton" class="hidden w-10 h-10 rounded-full object-cover border border-teal-500">
-                <button type="submit" class="sm:ml-auto touch-target rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm px-4 py-2 cursor-pointer">
-                    + Tambah Ahli
-                </button>
-            </div>
-        </form>
 
         <div class="divide-y divide-slate-100">
             @forelse($familyMembers as $member)
+                @php
+                    $memberAge = $member->calculatedAge();
+                    $canDeleteMember = $user->canDeleteFamilyMember($member);
+                @endphp
                 <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
                         @if($member->photo_path)
@@ -139,11 +138,25 @@
                             </div>
                         @endif
                         <div>
-                            <div class="font-semibold text-sm text-slate-900">{{ $member->name }}</div>
-                            <div class="text-xs text-slate-500">
+                            <div class="font-semibold text-sm text-slate-900 uppercase">{{ $member->name }}</div>
+                            <div class="text-xs text-slate-600">
                                 {{ $member->relationship }}
-                                @if($member->age !== null) &bull; {{ $member->age }} tahun @endif
+                                @if($memberAge !== null) &bull; {{ $memberAge }} tahun @endif
+                                @if($member->date_of_birth) &bull; Lahir: {{ $member->date_of_birth->format('d/m/Y') }} @endif
                             </div>
+                            @if($member->ic_number || $member->occupation || $member->phone_e164)
+                                <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
+                                    @if($member->ic_number)
+                                        <span>No. KP: <strong class="font-mono text-slate-700">{{ $member->ic_number }}</strong></span>
+                                    @endif
+                                    @if($member->occupation)
+                                        <span>Pekerjaan: <strong class="text-slate-700">{{ $member->occupation }}</strong></span>
+                                    @endif
+                                    @if($member->phone_e164)
+                                        <span>Tel: <strong class="font-mono text-slate-700">{{ $member->phone_e164 }}</strong></span>
+                                    @endif
+                                </div>
+                            @endif
                             @if($member->needsPhotoRenewal())
                                 <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">Perlu gambar baharu</span>
                             @else
@@ -165,13 +178,15 @@
                                 <input name="photo" type="file" accept="image/*" class="hidden" onchange="this.form.submit()">
                             </label>
                         </form>
-                        <form method="POST" action="{{ route('profile.family.destroy', $member) }}">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="touch-target px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer">
-                                Padam
-                            </button>
-                        </form>
+                        @if($canDeleteMember)
+                            <form method="POST" action="{{ route('profile.family.destroy', $member) }}" onsubmit="return confirm('Padam rekod ahli keluarga ini?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="touch-target px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer">
+                                    Padam
+                                </button>
+                            </form>
+                        @endif
                     </div>
                 </div>
             @empty
@@ -179,6 +194,91 @@
             @endforelse
         </div>
     </section>
+
+    {{-- Popup Modal: Add Family Member --}}
+    <dialog id="add-family-modal" class="rounded-2xl p-0 max-w-lg w-[94vw] max-h-[90dvh] overflow-y-auto backdrop:bg-slate-900/60 shadow-2xl border border-slate-200 m-auto">
+        <div class="sticky top-0 z-10 bg-white border-b border-slate-200 px-5 py-3.5 flex items-center justify-between">
+            <div>
+                <h3 class="font-bold text-slate-900 text-base">Tambah Ahli Keluarga</h3>
+                <p class="text-[11px] text-slate-500">Maklumat teks akan ditukar ke huruf besar secara automatik.</p>
+            </div>
+            <button type="button" onclick="closeAddFamilyModal()" aria-label="Tutup" class="touch-target w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer">✕</button>
+        </div>
+
+        <form method="POST" action="{{ route('profile.family.store') }}" enctype="multipart/form-data" class="p-5 space-y-4">
+            @csrf
+            <input type="hidden" name="photo_data" id="new-family-photo-data">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                    <label for="family_name" class="block text-xs font-medium text-slate-700 mb-1">Nama Ahli Keluarga</label>
+                    <input id="family_name" name="name" type="text" value="{{ old('name') }}" required
+                           placeholder="NAMA PENUH"
+                           oninput="forceUppercase(this)"
+                           class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white uppercase">
+                </div>
+                <div>
+                    <label for="family_relationship" class="block text-xs font-medium text-slate-700 mb-1">Hubungan</label>
+                    <select id="family_relationship" name="relationship" required class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                        <option value="Pasangan" @selected(old('relationship') === 'Pasangan')>Pasangan</option>
+                        <option value="Anak" @selected(old('relationship') === 'Anak')>Anak</option>
+                        <option value="Ibu / Bapa" @selected(old('relationship') === 'Ibu / Bapa')>Ibu / Bapa</option>
+                        <option value="Tanggungan Lain" @selected(old('relationship') === 'Tanggungan Lain')>Tanggungan Lain</option>
+                    </select>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="family_dob" class="block text-xs font-medium text-slate-700">Tarikh Lahir</label>
+                        <span id="family-age-display" class="text-[11px] font-semibold text-teal-700">Umur: -</span>
+                    </div>
+                    <input id="family_dob" name="date_of_birth" type="date" value="{{ old('date_of_birth') }}"
+                           max="{{ now()->toDateString() }}"
+                           onchange="updateCalculatedAge(this)" oninput="updateCalculatedAge(this)"
+                           class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                </div>
+                <div>
+                    <label for="family_ic" class="block text-xs font-medium text-slate-700 mb-1">No. Kad Pengenalan</label>
+                    <input id="family_ic" name="ic_number" type="text" maxlength="20" value="{{ old('ic_number') }}"
+                           placeholder="900101-14-5678"
+                           oninput="forceUppercase(this)"
+                           class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white uppercase">
+                </div>
+                <div>
+                    <label for="family_occupation" class="block text-xs font-medium text-slate-700 mb-1">Pekerjaan</label>
+                    <input id="family_occupation" name="occupation" type="text" maxlength="120" value="{{ old('occupation') }}"
+                           placeholder="CONTOH: JURURAWAT / PELAJAR"
+                           oninput="forceUppercase(this)"
+                           class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white uppercase">
+                </div>
+                <div class="sm:col-span-2">
+                    <label for="family_phone" class="block text-xs font-medium text-slate-700 mb-1">No. Telefon</label>
+                    <input id="family_phone" name="phone" type="tel" maxlength="32" value="{{ old('phone') }}"
+                           placeholder="012-3456789"
+                           class="w-full touch-target rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                </div>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openCameraModal('new-family-photo-data', 'new-family-preview', null, 'user')"
+                        class="touch-target px-3 py-1.5 rounded-lg bg-teal-700 text-white text-xs font-semibold cursor-pointer">
+                    Snap Selfie
+                </button>
+                <label class="touch-target inline-flex items-center px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">
+                    Upload Gambar
+                    <input name="photo" type="file" accept="image/*" class="hidden" onchange="previewFile(this, 'new-family-preview', null)">
+                </label>
+                <img id="new-family-preview" src="" alt="Pratonton" class="hidden w-10 h-10 rounded-full object-cover border border-teal-500">
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeAddFamilyModal()" class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="touch-target rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm px-5 py-2 cursor-pointer">
+                    Simpan Ahli
+                </button>
+            </div>
+        </form>
+    </dialog>
     @endif
 </div>
 
@@ -204,6 +304,68 @@
 </dialog>
 
 <script>
+function forceUppercase(input) {
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    input.value = input.value.toUpperCase();
+    if (start !== null && end !== null) {
+        input.setSelectionRange(start, end);
+    }
+}
+
+function updateCalculatedAge(dobInput) {
+    const display = document.getElementById('family-age-display');
+    if (!display) return;
+    if (!dobInput || !dobInput.value) {
+        display.textContent = 'Umur: -';
+        return;
+    }
+    const parts = dobInput.value.split('-').map(Number);
+    if (parts.length !== 3) return;
+    const dob = new Date(parts[0], parts[1] - 1, parts[2]);
+    const today = new Date();
+    if (dob > today) {
+        display.textContent = 'Tarikh tidak sah';
+        return;
+    }
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+        age--;
+    }
+    if (age === 0) {
+        let months = (today.getFullYear() - dob.getFullYear()) * 12 + (today.getMonth() - dob.getMonth());
+        if (today.getDate() < dob.getDate()) months--;
+        display.textContent = months > 0 ? `Umur: ${months} bulan` : 'Umur: < 1 bulan';
+    } else {
+        display.textContent = `Umur: ${age} tahun`;
+    }
+}
+
+function openAddFamilyModal() {
+    const modal = document.getElementById('add-family-modal');
+    if (modal && !modal.open) {
+        modal.showModal();
+    }
+}
+
+function closeAddFamilyModal() {
+    const modal = document.getElementById('add-family-modal');
+    if (modal && modal.open) {
+        modal.close();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const dobInput = document.getElementById('family_dob');
+    if (dobInput && dobInput.value) {
+        updateCalculatedAge(dobInput);
+    }
+    @if($errors->hasAny(['name', 'relationship', 'date_of_birth', 'ic_number', 'occupation', 'phone', 'photo', 'photo_data']))
+        openAddFamilyModal();
+    @endif
+});
+
 let camStream = null;
 let camTargetInput = null;
 let camPreviewImg = null;

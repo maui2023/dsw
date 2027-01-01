@@ -12,7 +12,10 @@ class FamilyMember extends Model
         'unit_id',
         'name',
         'relationship',
+        'date_of_birth',
         'age',
+        'ic_number',
+        'occupation',
         'phone_e164',
         'notes',
         'photo_path',
@@ -22,8 +25,21 @@ class FamilyMember extends Model
     protected function casts(): array
     {
         return [
+            'date_of_birth' => 'date',
             'photo_updated_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Auto-kira umur berdasarkan tarikh lahir; jika tiada, guna nilai umur lama.
+     */
+    public function calculatedAge(): ?int
+    {
+        if ($this->date_of_birth) {
+            return $this->date_of_birth->age;
+        }
+
+        return $this->age;
     }
 
     public function needsPhotoRenewal(): bool

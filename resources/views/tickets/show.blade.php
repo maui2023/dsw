@@ -4,9 +4,18 @@
 
 @section('content')
 <div class="space-y-6">
-    <a href="{{ route('tickets.index') }}" class="inline-flex items-center text-sm font-semibold text-teal-700 hover:underline">
-        &larr; Kembali ke Senarai Laporan
-    </a>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <a href="{{ route('tickets.index') }}" class="inline-flex items-center text-sm font-semibold text-teal-700 hover:underline">
+            &larr; Kembali ke Senarai Laporan
+        </a>
+        <a href="{{ route('tickets.print', $ticket) }}" target="_blank" rel="noopener"
+           class="touch-target inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+            <svg class="w-4 h-4 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"/>
+            </svg>
+            <span>Cetak / PDF</span>
+        </a>
+    </div>
 
     <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
         <div class="flex flex-wrap items-start justify-between gap-2">

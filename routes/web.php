@@ -42,6 +42,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/tickets', [MaintenanceTicketController::class, 'index'])->name('tickets.index');
     Route::post('/tickets', [MaintenanceTicketController::class, 'store'])->name('tickets.store');
     Route::get('/tickets/{ticket}', [MaintenanceTicketController::class, 'show'])->name('tickets.show');
+    Route::get('/tickets/{ticket}/print', [MaintenanceTicketController::class, 'print'])->name('tickets.print');
     Route::post('/tickets/{ticket}/status', [MaintenanceTicketController::class, 'updateStatus'])->name('tickets.status');
 
     // Profile & Family Members

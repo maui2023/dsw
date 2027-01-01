@@ -2,7 +2,7 @@
 @section('title', 'Log Masuk — Rumah Keluarga Angkatan Tentera (RKAT)')
 
 @section('content')
-<div class="min-h-dvh bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 flex flex-col justify-center px-4 py-8">
+<div class="safe-area-auth min-h-dvh bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 flex flex-col justify-center px-4">
     <div class="max-w-md w-full mx-auto">
         <div class="text-center mb-6">
             <img src="/icons/logo-rkat.png" alt="Logo Rumah Keluarga Angkatan Tentera (RKAT)"
