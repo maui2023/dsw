@@ -1,0 +1,162 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Block;
+use App\Models\MaintenanceTicket;
+use App\Models\Poll;
+use App\Models\Rkat;
+use App\Models\Unit;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class RkatMvpTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
+    public function test_desa_setia_wira_and_blocks_a_to_j_are_seeded_with_blok_j_focus(): void
+    {
+        $rkat = Rkat::where('slug', 'desa-setia-wira')->first();
+        $this->assertNotNull($rkat);
+        $this->assertSame('Desa Setia Wira', $rkat->name);
+
+        $blocks = Block::where('rkat_id', $rkat->id)->orderBy('code')->pluck('code')->all();
+        $this->assertSame(range('A', 'J'), $blocks);
+
+        $blockJ = Block::where('rkat_id', $rkat->id)->where('code', 'J')->first();
+        $this->assertSame(96, $blockJ->units()->count());
+        $this->assertSame(83, $blockJ->units()->where('status', 'occupied')->count());
+        $this->assertSame(13, $blockJ->units()->where('status', 'vacant')->count());
+
+        foreach (range('A', 'I') as $emptyCode) {
+            $blk = Block::where('rkat_id', $rkat->id)->where('code', $emptyCode)->first();
+            $this->assertSame(0, $blk->units()->count());
+        }
+    }
+
+    public function test_resident_can_login_with_unit_number_and_demo_otp(): void
+    {
+        $rkat = Rkat::where('slug', 'desa-setia-wira')->first();
+
+        $res = $this->post(route('login.otp.request'), [
+            'rkat_id' => $rkat->id,
+            'unit_code' => 'j-10-6',
+        ]);
+
+        $res->assertRedirect(route('login.verify'));
+        $demoCode = session('otp_demo_code');
+        $this->assertNotNull($demoCode);
+        $this->assertSame(6, strlen($demoCode));
+
+        $verifyRes = $this->post(route('login.otp.verify'), [
+            'code' => $demoCode,
+        ]);
+
+        $verifyRes->assertRedirect(route('dashboard'));
+        $this->assertAuthenticated();
+
+        $dash = $this->get(route('dashboard'));
+        $dash->assertOk();
+        $dash->assertSee('Desa Setia Wira');
+        $dash->assertSee('J-10-6');
+        $dash->assertSee('manifest.webmanifest');
+    }
+
+    public function test_vacant_unit_cannot_request_otp(): void
+    {
+        $rkat = Rkat::where('slug', 'desa-setia-wira')->first();
+
+        $res = $this->post(route('login.otp.request'), [
+            'rkat_id' => $rkat->id,
+            'unit_code' => 'J-3-4',
+        ]);
+
+        $res->assertSessionHasErrors('unit_code');
+        $this->assertGuest();
+    }
+
+    public function test_superadmin_can_add_new_rkat(): void
+    {
+        $superadmin = User::where('email', 'superadmin@dsw.test')->first();
+        $this->actingAs($superadmin);
+
+        $res = $this->post(route('superadmin.rkats.store'), [
+            'name' => 'RKAT Kem Perdana',
+            'address' => 'Sungai Besi',
+            'block_range' => 'A-E',
+            'admin_name' => 'Admin Perdana',
+            'admin_email' => 'admin.perdana@dsw.test',
+            'admin_phone' => '0123456789',
+            'admin_password' => 'secret123',
+        ]);
+
+        $res->assertSessionHasNoErrors();
+        $newRkat = Rkat::where('name', 'RKAT Kem Perdana')->first();
+        $this->assertNotNull($newRkat);
+        $this->assertSame(5, $newRkat->blocks()->count());
+        $this->assertDatabaseHas('users', [
+            'email' => 'admin.perdana@dsw.test',
+            'role' => 'admin',
+            'rkat_id' => $newRkat->id,
+        ]);
+    }
+
+    public function test_manager_of_blok_j_cannot_access_blok_a(): void
+    {
+        $managerJ = User::where('email', 'pengurus.j@dsw.test')->first();
+        $blockA = Block::where('code', 'A')->first();
+        $blockJ = Block::where('code', 'J')->first();
+
+        $this->actingAs($managerJ);
+        $this->get(route('blocks.show', $blockJ))->assertOk();
+        $this->get(route('blocks.show', $blockA))->assertForbidden();
+    }
+
+    public function test_resident_can_submit_maintenance_ticket_and_vote_in_poll(): void
+    {
+        $unit = Unit::where('unit_code', 'J-10-6')->first();
+        $resident = $unit->currentOccupancy->user;
+        $this->actingAs($resident);
+
+        $ticketRes = $this->post(route('tickets.store'), [
+            'title' => 'Pintu bilik air rosak',
+            'category' => 'Struktur & Pintu',
+            'severity' => 'medium',
+            'description' => 'Engsel pintu tercabut.',
+        ]);
+
+        $ticket = MaintenanceTicket::where('title', 'Pintu bilik air rosak')->first();
+        $this->assertNotNull($ticket);
+        $ticketRes->assertRedirect(route('tickets.show', $ticket));
+
+        $poll = Poll::first();
+        $option = $poll->options()->first();
+
+        $voteRes = $this->post(route('polls.vote', $poll), [
+            'option_ids' => [$option->id],
+        ]);
+
+        $voteRes->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('poll_votes', [
+            'poll_id' => $poll->id,
+            'poll_option_id' => $option->id,
+            'user_id' => $resident->id,
+        ]);
+    }
+
+    public function test_pwa_files_exist_in_public(): void
+    {
+        $this->assertFileExists(public_path('manifest.webmanifest'));
+        $this->assertFileExists(public_path('sw.js'));
+        $this->assertFileExists(public_path('offline.html'));
+        $this->assertFileExists(public_path('icons/icon-192.png'));
+        $this->assertFileExists(public_path('icons/icon-512.png'));
+    }
+}

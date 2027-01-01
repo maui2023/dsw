@@ -98,19 +98,25 @@ Pattern check No_RKAT:
 
 ```
 
-# Product Requirements Document (PRD) — SaaS Pengurusan Perumahan / RKAT
+# Product Requirements Document (PRD) — SaaS Pengurusan Perumahan / RKAT (Desa Setia Wira)
 
-**Versi:** 1.0 (Draf Awal)  
+**Versi:** 1.1 (MVP Sedia Digunakan)  
 **Tarikh:** 1 Januari 2027  
-**Stack Sasaran:** Laravel + MySQL (Shared Hosting / cPanel)  
-**Integrasi OTP:** wasapla.org (WhatsApp OTP)  
+**Stack Sasaran:** Laravel + SQLite (Local Dev) → MySQL (Shared Hosting / cPanel)  
+**Integrasi OTP:** wasapla.org (WhatsApp OTP + Mod Demo Local)  
+**RKAT Lalai:** **Desa Setia Wira** (Blok **A–J**, fokus fasa 1 pada **Blok J**, Blok A–I kosong sedia untuk import)  
 **Data Rujukan:** `Penghuni Blok J.xlsx` (96 unit aktif/kosong, format `J-1-1` hingga `J-16-6`)
 
 ---
 
 ## 1. Ringkasan Eksekutif & Skop Awal
 
-Sistem ini ialah aplikasi SaaS pengurusan perumahan/kuarters (termasuk RKAT) yang ringkas, berbilang blok, dan mesra pengguna. Penghuni log masuk menggunakan **No. Rumah** (contoh: `J-10-6` atau `J-1-1`) tanpa perlu mengingat kata laluan—sistem akan menghantar **OTP ke nombor WhatsApp berdaftar** melalui **wasapla.org**.
+Sistem ini ialah aplikasi SaaS pengurusan perumahan/kuarters (termasuk RKAT) yang ringkas, berbilang RKAT (*multi-tenant*), berbilang blok, responsif mudah alih, dan boleh dipasang sebagai **PWA (Progressive Web App)**. Penghuni **Desa Setia Wira** log masuk menggunakan **No. Rumah** (contoh: `J-10-6` atau `J-1-1`) tanpa perlu mengingat kata laluan—sistem akan menghantar **OTP ke nombor WhatsApp berdaftar** melalui **wasapla.org**.
+
+### Skop Blok & Multi-RKAT (MVP)
+* **RKAT Lalai:** **Desa Setia Wira** dengan struktur **Blok A hingga J (10 blok sahaja)**.
+* **Fokus Data Awal:** Hanya **Blok J** diisi terlebih dahulu daripada `Penghuni Blok J.xlsx` (83 unit berpenghuni + 13 `RUMAH KOSONG`). **Blok A–I** dibiarkan kosong dan boleh diimport bila-bila masa melalui menu *Import Excel* pada papan pemuka pengurusan.
+* **Penambahan RKAT Baharu:** **Superadmin** boleh menambah RKAT lain selain Desa Setia Wira (beserta janaan blok awal A–J / A–E dan akaun Admin RKAT baharu).
 
 ### Analisis Ringkas Data Contoh (`Penghuni Blok J.xlsx`)
 * **Jumlah rekod unit:** 96 unit (selepas mengecualikan baris sub-header `RKAT / My Kad / Gred`).
@@ -191,12 +197,18 @@ Sistem ini ialah aplikasi SaaS pengurusan perumahan/kuarters (termasuk RKAT) yan
 
 ---
 
-## 5. Seni Bina & Kesesuaian cPanel (Laravel + MySQL)
+## 5. Seni Bina, UI/UX Mudah Alih (PWA) & Kesesuaian cPanel
 
-* **Struktur Folder:** `public_html` menghala ke `laravel/public` (atau `.htaccess` rewrite yang selamat).
+* **UI/UX Mudah Alih & PWA:**
+  * Reka bentuk *mobile-first* dengan **Bottom Navigation Bar** tetap pada paparan telefon (Utama, Undian, Kerosakan, Profil, serta Blok/RKAT untuk pengurusan) dengan sokongan `safe-area-inset-bottom`.
+  * Boleh dipasang sebagai aplikasi telefon (**PWA**) melalui `manifest.webmanifest`, *service worker* (`sw.js`), dan halaman luar talian (`offline.html`).
+* **Pangkalan Data Dwi-Persekitaran:**
+  * **Local Dev:** Menggunakan **SQLite** (`database/database.sqlite`) supaya pantas dibangunkan tanpa pelayan MySQL tempatan.
+  * **Production (cPanel):** Menukar `.env` kepada **MySQL**; semua migrasi dan kueri ditulis serasi untuk kedua-dua enjin tanpa *enum* atau sintaks khusus satu enjin sahaja.
+* **Struktur Folder cPanel:** `public_html` menghala ke `laravel/public` (atau `.htaccess` rewrite yang selamat).
 * **Queue / Background Jobs:** Shared hosting kadangkala menyekat daemon `queue:work`. Sediakan:
   * **Utama:** `database` queue + **cPanel Cron Job** (`* * * * * php /home/USER/app/artisan schedule:run`).
-  * **Fallback OTP:** Penghantaran synchronous dengan *timeout* pendek jika cron lambat, tetapi tetap rekod log.
+  * **Fallback OTP:** Penghantaran synchronous dengan *timeout* pendek jika cron lambat, serta mod demo local (`WASAPLA_DEMO_MODE=true`) apabila kunci API belum dikonfigurasi.
 * **Keselamatan:**
   * Hash OTP guna `Hash::make()` (jangan simpan plain text).
   * Throttle OTP (`throttle:5,1` + sekatan harian per unit).

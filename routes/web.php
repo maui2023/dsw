@@ -1,7 +1,63 @@
 <?php
 
+use App\Http\Controllers\Auth\OtpAuthController;
+use App\Http\Controllers\BlockManagementController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MaintenanceTicketController;
+use App\Http\Controllers\PollController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SuperadminRkatController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+Route::get('/', fn () => redirect()->route('login'));
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [OtpAuthController::class, 'showLogin'])->name('login');
+    Route::post('/login/otp-request', [OtpAuthController::class, 'requestOtp'])->name('login.otp.request');
+    Route::get('/login/verify', [OtpAuthController::class, 'showVerify'])->name('login.verify');
+    Route::post('/login/verify', [OtpAuthController::class, 'verifyOtp'])->name('login.otp.verify');
+    Route::post('/login/staff', [OtpAuthController::class, 'staffLogin'])->name('login.staff');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [OtpAuthController::class, 'logout'])->name('logout');
+
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // Polls
+    Route::get('/polls', [PollController::class, 'index'])->name('polls.index');
+    Route::post('/polls', [PollController::class, 'store'])->name('polls.store');
+    Route::post('/polls/{poll}/vote', [PollController::class, 'vote'])->name('polls.vote');
+    Route::post('/polls/{poll}/close', [PollController::class, 'close'])->name('polls.close');
+
+    // Maintenance Tickets
+    Route::get('/tickets', [MaintenanceTicketController::class, 'index'])->name('tickets.index');
+    Route::post('/tickets', [MaintenanceTicketController::class, 'store'])->name('tickets.store');
+    Route::get('/tickets/{ticket}', [MaintenanceTicketController::class, 'show'])->name('tickets.show');
+    Route::post('/tickets/{ticket}/status', [MaintenanceTicketController::class, 'updateStatus'])->name('tickets.status');
+
+    // Profile & Family Members
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::post('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/family', [ProfileController::class, 'storeFamily'])->name('profile.family.store');
+    Route::delete('/profile/family/{familyMember}', [ProfileController::class, 'destroyFamily'])->name('profile.family.destroy');
+
+    // Block Management (Superadmin, Admin, Manager)
+    Route::middleware('role:superadmin,admin,manager')->group(function () {
+        Route::get('/blocks', [BlockManagementController::class, 'index'])->name('blocks.index');
+        Route::get('/blocks/{block}', [BlockManagementController::class, 'show'])->name('blocks.show');
+        Route::post('/blocks/{block}/import', [BlockManagementController::class, 'importExcel'])->name('blocks.import');
+        Route::post('/units/{unit}/check-in', [BlockManagementController::class, 'checkIn'])->name('units.check-in');
+        Route::post('/units/{unit}/check-out', [BlockManagementController::class, 'checkOut'])->name('units.check-out');
+        Route::post('/blocks/{block}/committee-roles', [BlockManagementController::class, 'storeCommitteeRole'])->name('blocks.committee-roles.store');
+        Route::post('/blocks/{block}/committees', [BlockManagementController::class, 'assignCommittee'])->name('blocks.committees.assign');
+        Route::delete('/committees/{assignment}', [BlockManagementController::class, 'removeCommittee'])->name('blocks.committees.remove');
+    });
+
+    // Superadmin RKAT Management
+    Route::middleware('role:superadmin')->group(function () {
+        Route::get('/superadmin/rkats', [SuperadminRkatController::class, 'index'])->name('superadmin.rkats.index');
+        Route::post('/superadmin/rkats', [SuperadminRkatController::class, 'store'])->name('superadmin.rkats.store');
+        Route::post('/superadmin/rkats/{rkat}/toggle', [SuperadminRkatController::class, 'toggle'])->name('superadmin.rkats.toggle');
+    });
 });
