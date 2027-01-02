@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\LoginLog;
 use App\Models\OtpChallenge;
 use App\Models\Rkat;
 use App\Models\Unit;
@@ -68,6 +69,25 @@ class OtpAuthController extends Controller
             ]);
         }
 
+        // Had maksimum 3 permintaan OTP sehari bagi setiap pengguna (mengikut hari Malaysia)
+        if ($resident->otpRequestsUsedToday() >= User::DAILY_OTP_LIMIT) {
+            LoginLog::record(
+                $request,
+                'otp_blocked_daily_limit',
+                $resident,
+                'resident',
+                $unit->unit_code,
+                $resident->phone_e164,
+                $unit->block_id,
+                'Mencapai had maksimum ' . User::DAILY_OTP_LIMIT . ' OTP sehari',
+                $rkat->id
+            );
+
+            return back()->withInput()->withErrors([
+                'unit_code' => 'Had maksimum permintaan OTP (' . User::DAILY_OTP_LIMIT . ' kali sehari) telah dicapai untuk unit ini. Sila cuba semula esok.',
+            ]);
+        }
+
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
         $challenge = OtpChallenge::create([
@@ -78,6 +98,18 @@ class OtpAuthController extends Controller
             'expires_at' => now()->addMinutes(5),
             'ip_address' => $request->ip(),
         ]);
+
+        LoginLog::record(
+            $request,
+            'otp_requested',
+            $resident,
+            'resident',
+            $unit->unit_code,
+            $resident->phone_e164,
+            $unit->block_id,
+            'Permintaan OTP penghuni (' . $resident->otpRequestsUsedToday() . '/' . User::DAILY_OTP_LIMIT . ' hari ini)',
+            $rkat->id
+        );
 
         $result = $wasapla->sendOtp($resident->phone_e164, $code, $unit->unit_code, $rkat->name);
 
@@ -145,6 +177,25 @@ class OtpAuthController extends Controller
             ? 'Portal RKAT'
             : ($staff->rkat?->name ?? 'Portal RKAT');
 
+        // Had maksimum 3 permintaan OTP sehari bagi setiap staf (mengikut hari Malaysia)
+        if ($staff->otpRequestsUsedToday() >= User::DAILY_OTP_LIMIT) {
+            LoginLog::record(
+                $request,
+                'otp_blocked_daily_limit',
+                $staff,
+                'staff',
+                $roleLabel,
+                $staff->phone_e164,
+                null,
+                'Mencapai had maksimum ' . User::DAILY_OTP_LIMIT . ' OTP sehari',
+                $staff->rkat_id
+            );
+
+            return back()->withInput()->withErrors([
+                'phone' => 'Had maksimum permintaan OTP (' . User::DAILY_OTP_LIMIT . ' kali sehari) telah dicapai untuk akaun ini. Sila cuba semula esok.',
+            ]);
+        }
+
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
         $challenge = OtpChallenge::create([
@@ -155,6 +206,18 @@ class OtpAuthController extends Controller
             'expires_at' => now()->addMinutes(5),
             'ip_address' => $request->ip(),
         ]);
+
+        LoginLog::record(
+            $request,
+            'otp_requested',
+            $staff,
+            'staff',
+            $roleLabel,
+            $staff->phone_e164,
+            null,
+            'Permintaan OTP staf (' . $staff->otpRequestsUsedToday() . '/' . User::DAILY_OTP_LIMIT . ' hari ini)',
+            $staff->rkat_id
+        );
 
         $result = $wasapla->sendOtp($staff->phone_e164, $code, $roleLabel, $contextName);
 
@@ -225,6 +288,16 @@ class OtpAuthController extends Controller
 
         if (! Hash::check($request->input('code'), $challenge->code_hash)) {
             $challenge->increment('attempts');
+            LoginLog::record(
+                $request,
+                'otp_failed',
+                $challenge->user,
+                $loginType,
+                session('otp_unit_code'),
+                $challenge->phone_e164,
+                $challenge->user?->currentOccupancy?->unit?->block_id,
+                'Kod OTP salah (percubaan ' . $challenge->fresh()->attempts . '/5)'
+            );
             return back()->withErrors([
                 'code' => 'Kod OTP tidak tepat. Sila semak dan cuba lagi.',
             ]);
@@ -246,6 +319,21 @@ class OtpAuthController extends Controller
         }
 
         $challenge->update(['verified_at' => now()]);
+        $challenge->user->update([
+            'last_login_at' => now(),
+            'last_login_ip' => $request->ip(),
+        ]);
+
+        LoginLog::record(
+            $request,
+            'login_success',
+            $challenge->user,
+            $loginType,
+            session('otp_unit_code'),
+            $challenge->phone_e164,
+            $challenge->user->currentOccupancy?->unit?->block_id,
+            'Log masuk berjaya melalui OTP WhatsApp'
+        );
 
         Auth::login($challenge->user, true);
         $request->session()->regenerate();
@@ -263,6 +351,19 @@ class OtpAuthController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
+        if ($user = $request->user()) {
+            LoginLog::record(
+                $request,
+                'logout',
+                $user,
+                $user->isStaff() ? 'staff' : 'resident',
+                $user->currentOccupancy?->unit?->unit_code ?? strtoupper($user->role),
+                $user->phone_e164,
+                $user->currentOccupancy?->unit?->block_id,
+                'Pengguna log keluar'
+            );
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

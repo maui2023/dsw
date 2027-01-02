@@ -101,7 +101,10 @@
                         <div class="flex items-start gap-3">
                             @if($res->avatar_path)
                                 <img src="{{ asset('storage/' . $res->avatar_path) }}" alt="{{ $res->name }}"
-                                     class="w-11 h-11 rounded-full object-cover border-2 {{ $photoExpired ? 'border-amber-400' : 'border-emerald-400' }} shrink-0">
+                                     data-lightbox-src="{{ asset('storage/' . $res->avatar_path) }}"
+                                     data-lightbox-title="{{ $res->name }}"
+                                     data-lightbox-subtitle="Unit {{ $unit?->unit_code ?? '-' }}{{ $res->rank_grade ? ' • ' . $res->rank_grade : '' }}"
+                                     class="w-11 h-11 rounded-full object-cover border-2 {{ $photoExpired ? 'border-amber-400' : 'border-emerald-400' }} shrink-0 cursor-zoom-in active:scale-95 transition">
                             @else
                                 <div class="w-11 h-11 rounded-full bg-amber-100 text-amber-800 font-bold text-sm flex items-center justify-center border border-dashed border-amber-400 shrink-0">
                                     {{ mb_substr($res->name, 0, 1) }}

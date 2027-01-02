@@ -150,7 +150,11 @@
                 @foreach($blockCommittees as $item)
                     <div class="rounded-xl border border-slate-200 p-3.5 flex items-center gap-3">
                         @if($item->user->avatar_path)
-                            <img src="{{ asset('storage/' . $item->user->avatar_path) }}" alt="{{ $item->user->name }}" class="w-10 h-10 rounded-full object-cover border border-teal-200 shrink-0">
+                            <img src="{{ asset('storage/' . $item->user->avatar_path) }}" alt="{{ $item->user->name }}"
+                                 data-lightbox-src="{{ asset('storage/' . $item->user->avatar_path) }}"
+                                 data-lightbox-title="{{ $item->user->name }}"
+                                 data-lightbox-subtitle="{{ $item->role->name }}{{ $item->user->currentOccupancy?->unit ? ' • Unit ' . $item->user->currentOccupancy->unit->unit_code : '' }}"
+                                 class="w-11 h-11 rounded-full object-cover border border-teal-200 shrink-0 cursor-zoom-in active:scale-95 transition">
                         @else
                             <div class="w-10 h-10 rounded-full bg-teal-100 text-teal-800 font-bold flex items-center justify-center shrink-0">
                                 {{ mb_substr($item->user->name, 0, 1) }}

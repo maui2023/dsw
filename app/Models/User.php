@@ -16,6 +16,16 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /**
+     * Had maksimum permintaan OTP sehari bagi setiap pengguna (masa Malaysia).
+     */
+    public const DAILY_OTP_LIMIT = 3;
+
+    /** @var array<int, array{block_id: int, role_name: string}>|null */
+    private ?array $memoActiveRoles = null;
+
+    private ?int $memoFamilyExpiredCount = null;
+
     protected $fillable = [
         'rkat_id',
         'role',
@@ -27,6 +37,9 @@ class User extends Authenticatable
         'phone_e164',
         'avatar_path',
         'avatar_updated_at',
+        'pdpa_accepted_at',
+        'last_login_at',
+        'last_login_ip',
         'is_active',
     ];
 
@@ -40,9 +53,56 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'avatar_updated_at' => 'datetime',
+            'pdpa_accepted_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Muat sekali semua jawatan AJK aktif bagi pengguna ini dalam kitaran request semasa.
+     *
+     * @return array<int, array{block_id: int, role_name: string}>
+     */
+    private function activeRoleRows(): array
+    {
+        if ($this->memoActiveRoles !== null) {
+            return $this->memoActiveRoles;
+        }
+
+        $rows = $this->committeeAssignments()
+            ->with('role:id,name')
+            ->get(['id', 'block_id', 'committee_role_id', 'user_id', 'is_active'])
+            ->map(fn ($a) => [
+                'block_id' => (int) $a->block_id,
+                'role_name' => mb_strtolower(trim((string) ($a->role?->name ?? '')), 'UTF-8'),
+            ])
+            ->all();
+
+        return $this->memoActiveRoles = $rows;
+    }
+
+    /**
+     * Bilangan permintaan OTP yang telah digunakan hari ini (mengikut hari Malaysia UTC+8).
+     */
+    public function otpRequestsUsedToday(): int
+    {
+        $dayStartUtc = now('Asia/Kuala_Lumpur')->startOfDay()->utc();
+
+        return OtpChallenge::where('created_at', '>=', $dayStartUtc)
+            ->where(function ($q) {
+                $q->where('user_id', $this->id);
+                if ($this->phone_e164) {
+                    $q->orWhere('phone_e164', $this->phone_e164);
+                }
+            })
+            ->count();
+    }
+
+    public function otpRequestsRemainingToday(): int
+    {
+        return max(0, self::DAILY_OTP_LIMIT - $this->otpRequestsUsedToday());
     }
 
     public function rkat(): BelongsTo
@@ -109,10 +169,13 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->committeeAssignments()
-            ->where('block_id', $blockId)
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%setiausaha%']))
-            ->exists();
+        foreach ($this->activeRoleRows() as $row) {
+            if ($row['block_id'] === (int) $blockId && str_contains($row['role_name'], 'setiausaha')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -122,13 +185,14 @@ class User extends Authenticatable
      */
     public function setiausahaBlockIds(): array
     {
-        return $this->committeeAssignments()
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%setiausaha%']))
-            ->pluck('block_id')
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
+        $ids = [];
+        foreach ($this->activeRoleRows() as $row) {
+            if (str_contains($row['role_name'], 'setiausaha')) {
+                $ids[$row['block_id']] = $row['block_id'];
+            }
+        }
+
+        return array_values($ids);
     }
 
     public function isSetiausaha(): bool
@@ -145,10 +209,13 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->committeeAssignments()
-            ->where('block_id', $blockId)
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%ketua blok%']))
-            ->exists();
+        foreach ($this->activeRoleRows() as $row) {
+            if ($row['block_id'] === (int) $blockId && str_contains($row['role_name'], 'ketua blok')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -160,10 +227,13 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->committeeAssignments()
-            ->where('block_id', $blockId)
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) = ?', ['ketua blok']))
-            ->exists();
+        foreach ($this->activeRoleRows() as $row) {
+            if ($row['block_id'] === (int) $blockId && $row['role_name'] === 'ketua blok') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -173,13 +243,14 @@ class User extends Authenticatable
      */
     public function exactKetuaBlokBlockIds(): array
     {
-        return $this->committeeAssignments()
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) = ?', ['ketua blok']))
-            ->pluck('block_id')
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
+        $ids = [];
+        foreach ($this->activeRoleRows() as $row) {
+            if ($row['role_name'] === 'ketua blok') {
+                $ids[$row['block_id']] = $row['block_id'];
+            }
+        }
+
+        return array_values($ids);
     }
 
     public function isExactKetuaBlok(): bool
@@ -196,10 +267,13 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->committeeAssignments()
-            ->where('block_id', $blockId)
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%bendahari%']))
-            ->exists();
+        foreach ($this->activeRoleRows() as $row) {
+            if ($row['block_id'] === (int) $blockId && str_contains($row['role_name'], 'bendahari')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -209,13 +283,14 @@ class User extends Authenticatable
      */
     public function bendahariBlockIds(): array
     {
-        return $this->committeeAssignments()
-            ->whereHas('role', fn ($q) => $q->whereRaw('LOWER(TRIM(name)) LIKE ?', ['%bendahari%']))
-            ->pluck('block_id')
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
+        $ids = [];
+        foreach ($this->activeRoleRows() as $row) {
+            if (str_contains($row['role_name'], 'bendahari')) {
+                $ids[$row['block_id']] = $row['block_id'];
+            }
+        }
+
+        return array_values($ids);
     }
 
     public function isBendahari(): bool
@@ -331,9 +406,18 @@ class User extends Authenticatable
 
     public function familyPhotosExpiredCount(): int
     {
-        return $this->familyMembers()
-            ->get()
-            ->filter(fn (FamilyMember $m) => $m->needsPhotoRenewal())
+        if ($this->memoFamilyExpiredCount !== null) {
+            return $this->memoFamilyExpiredCount;
+        }
+
+        $cutoff = now()->subMonths(6);
+
+        return $this->memoFamilyExpiredCount = $this->familyMembers()
+            ->where(function ($q) use ($cutoff) {
+                $q->whereNull('photo_path')
+                    ->orWhereNull('photo_updated_at')
+                    ->orWhere('photo_updated_at', '<', $cutoff);
+            })
             ->count();
     }
 

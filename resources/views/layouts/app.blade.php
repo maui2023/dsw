@@ -118,6 +118,13 @@
                         <svg class="w-5 h-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                         <span>Blok A–J</span>
                     </a>
+                    @if($navUser->role === 'admin')
+                        <a href="{{ route('security.logs.index') }}" @if(request()->routeIs('security.*')) aria-current="page" @endif
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('security.*') ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800' }}">
+                            <svg class="w-5 h-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                            <span>Log Keselamatan</span>
+                        </a>
+                    @endif
                 @else
                     <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif
                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('dashboard') ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800' }}">
@@ -187,6 +194,11 @@
                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('superadmin.*') ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800' }}">
                             <svg class="w-5 h-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
                             <span>Urus RKAT (Superadmin)</span>
+                        </a>
+                        <a href="{{ route('security.logs.index') }}" @if(request()->routeIs('security.*')) aria-current="page" @endif
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('security.*') ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800' }}">
+                            <svg class="w-5 h-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                            <span>Log Keselamatan</span>
                         </a>
                     @endif
                 @endif
@@ -351,6 +363,25 @@
     @yield('content')
 @endauth
 
+{{-- Global Image Lightbox Popup (tap avatar to zoom) --}}
+<dialog id="image-lightbox-modal" aria-label="Paparan Gambar Besar"
+        class="p-0 bg-transparent border-0 max-w-md w-[92vw] m-auto backdrop:bg-slate-950/85 backdrop:backdrop-blur-xs overflow-visible">
+    <div class="relative flex flex-col items-center gap-3">
+        <button type="button" onclick="closeImageLightbox()" aria-label="Tutup gambar"
+                class="touch-target absolute -top-2 -right-2 z-10 w-10 h-10 rounded-full bg-slate-900/90 hover:bg-slate-800 text-white border border-white/25 flex items-center justify-center shadow-lg cursor-pointer">
+            ✕
+        </button>
+
+        <img id="lightbox-img" src="" alt=""
+             class="w-full max-h-[70dvh] rounded-2xl object-contain bg-slate-900 shadow-2xl border border-white/15">
+
+        <div id="lightbox-caption" class="w-full rounded-2xl bg-slate-900/90 border border-white/15 px-4 py-3 text-center text-white shadow-xl">
+            <div id="lightbox-title" class="text-sm font-bold leading-snug"></div>
+            <div id="lightbox-subtitle" class="text-xs text-teal-200 mt-0.5 hidden"></div>
+        </div>
+    </div>
+</dialog>
+
 {{-- PWA Install Popup (only shown when not installed and not dismissed) --}}
 <div id="pwa-install-popup" role="dialog" aria-label="Pasang Aplikasi" class="hidden fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto md:w-88 z-50 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-4">
     <div class="flex items-start gap-3">
@@ -374,6 +405,53 @@
 </div>
 
 <script>
+function openImageLightbox(src, title, subtitle) {
+    const modal = document.getElementById('image-lightbox-modal');
+    const img = document.getElementById('lightbox-img');
+    const caption = document.getElementById('lightbox-caption');
+    const titleEl = document.getElementById('lightbox-title');
+    const subtitleEl = document.getElementById('lightbox-subtitle');
+    if (!modal || !img) return;
+
+    img.src = src;
+    img.alt = title || 'Gambar profil';
+    titleEl.textContent = title || '';
+    if (subtitle) {
+        subtitleEl.textContent = subtitle;
+        subtitleEl.classList.remove('hidden');
+    } else {
+        subtitleEl.textContent = '';
+        subtitleEl.classList.add('hidden');
+    }
+    caption.classList.toggle('hidden', !title && !subtitle);
+
+    if (!modal.open) modal.showModal();
+}
+
+function closeImageLightbox() {
+    const modal = document.getElementById('image-lightbox-modal');
+    if (modal && modal.open) modal.close();
+}
+
+document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-lightbox-src]');
+    if (trigger) {
+        e.preventDefault();
+        e.stopPropagation();
+        openImageLightbox(
+            trigger.dataset.lightboxSrc,
+            trigger.dataset.lightboxTitle || '',
+            trigger.dataset.lightboxSubtitle || ''
+        );
+        return;
+    }
+
+    const modal = document.getElementById('image-lightbox-modal');
+    if (modal && modal.open && e.target === modal) {
+        closeImageLightbox();
+    }
+});
+
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {});

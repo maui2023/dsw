@@ -9,6 +9,7 @@ use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\MaintenanceTicketController;
 use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SecurityLogController;
 use App\Http\Controllers\SetiausahaController;
 use App\Http\Controllers\SuperadminRkatController;
 use App\Http\Controllers\SuperadminWasaplaController;
@@ -109,6 +110,11 @@ Route::middleware('auth')->group(function () {
                 Route::post('/blocks/{block}/managers/create', [BlockManagementController::class, 'createManager'])->name('blocks.managers.create');
                 Route::delete('/blocks/{block}/managers/{manager}', [BlockManagementController::class, 'removeManager'])->name('blocks.managers.remove');
             });
+        });
+
+        // Log Keselamatan & Audit Login (Superadmin & Admin sahaja)
+        Route::middleware('role:superadmin,admin')->group(function () {
+            Route::get('/security-logs', [SecurityLogController::class, 'index'])->name('security.logs.index');
         });
 
         // Superadmin RKAT Management

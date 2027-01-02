@@ -69,6 +69,9 @@ class ProfileController extends Controller
             'avatar' => ['nullable', 'image', 'max:4096'],
             'avatar_data' => ['nullable', 'string'],
         ];
+        if ($wasOwnExpired) {
+            $rules['pdpa_consent'] = ['accepted'];
+        }
         if ($canEditIdentity) {
             $rules['name'] = ['required', 'string', 'max:150'];
             $rules['phone'] = ['nullable', 'string', 'max:32'];
@@ -82,6 +85,7 @@ class ProfileController extends Controller
         }
 
         $validated = $request->validate($rules, [
+            'pdpa_consent.accepted' => 'Sila tandakan pengesahan bahawa anda memahami dan bersetuju dengan notis PDPA.',
             'tkr_date.after_or_equal' => 'Tarikh Keluar Rumah (TKR) mestilah sama atau selepas Tarikh Masuk Rumah (TMR).',
         ]);
 
@@ -115,6 +119,10 @@ class ProfileController extends Controller
             }
             $data['avatar_path'] = $newAvatarPath;
             $data['avatar_updated_at'] = now();
+        }
+
+        if ($request->boolean('pdpa_consent')) {
+            $data['pdpa_accepted_at'] = now();
         }
 
         $datesChanged = false;

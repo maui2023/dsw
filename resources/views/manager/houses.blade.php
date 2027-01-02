@@ -113,12 +113,28 @@
                     </div>
 
                     @if($resident)
-                        <div>
-                            <div class="text-sm font-bold text-slate-900 leading-snug">{{ $resident->name }}</div>
-                            <div class="text-xs text-slate-500 mt-0.5">
-                                {{ $resident->rank_grade ?: '-' }} &bull; {{ $resident->military_ic_no ?: '-' }}
+                        <div class="flex items-center gap-3">
+                            @if($resident->avatar_path)
+                                <img src="{{ asset('storage/' . $resident->avatar_path) }}" alt="{{ $resident->name }}"
+                                     data-lightbox-src="{{ asset('storage/' . $resident->avatar_path) }}"
+                                     data-lightbox-title="{{ $resident->name }}"
+                                     data-lightbox-subtitle="Unit {{ $unit->unit_code }}{{ $resident->rank_grade ? ' • ' . $resident->rank_grade : '' }}"
+                                     class="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0 cursor-zoom-in active:scale-95 transition">
+                            @else
+                                <div class="w-11 h-11 rounded-full bg-teal-100 text-teal-800 font-bold text-sm flex items-center justify-center shrink-0">
+                                    {{ mb_substr($resident->name, 0, 1) }}
+                                </div>
+                            @endif
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-bold text-slate-900 leading-snug truncate">{{ $resident->name }}</div>
+                                <div class="text-xs text-slate-500 mt-0.5 truncate">
+                                    {{ $resident->rank_grade ?: '-' }} &bull; {{ $resident->military_ic_no ?: '-' }}
+                                </div>
+                                <div class="text-xs text-teal-700 font-mono mt-0.5">{{ $resident->phone_e164 ?: 'Tiada telefon' }}</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">
+                                    Login terakhir: <strong class="{{ $resident->last_login_at ? 'text-emerald-700' : 'text-slate-400' }}">{{ $resident->last_login_at ? $resident->last_login_at->timezone('Asia/Kuala_Lumpur')->format('d/m/Y H:i') : 'Belum pernah' }}</strong>
+                                </div>
                             </div>
-                            <div class="text-xs text-teal-700 font-mono mt-0.5">{{ $resident->phone_e164 ?: 'Tiada telefon' }}</div>
                         </div>
 
                         <div class="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 border border-slate-100 p-2.5 text-[11px]">

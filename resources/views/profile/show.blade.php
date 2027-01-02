@@ -68,6 +68,26 @@
                     Ambil selfie menggunakan kamera depan atau pilih gambar yang jelas.
                 </p>
 
+                {{-- PDPA Consent Checkbox --}}
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-left space-y-2">
+                    <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input id="pdpa-consent-checkbox" name="pdpa_consent" type="checkbox" value="1" required
+                               onchange="updateSelfieSubmitState()"
+                               class="mt-0.5 w-4 h-4 rounded border-slate-300 text-teal-700 accent-teal-700 shrink-0">
+                        <span class="text-xs text-slate-700 leading-relaxed">
+                            Saya faham dan bersetuju dengan <strong>Notis Perlindungan Data Peribadi (PDPA)</strong> bahawa gambar dan maklumat peribadi saya digunakan untuk tujuan pengurusan komuniti, keselamatan, pengundian, dan penyelenggaraan di portal RKAT ini.
+                        </span>
+                    </label>
+                    <details class="text-[11px] text-slate-500 pl-6">
+                        <summary class="font-semibold text-teal-700 cursor-pointer hover:underline">Lihat ringkasan notis PDPA</summary>
+                        <ul class="mt-1.5 list-disc list-inside space-y-1">
+                            <li>Data &amp; gambar digunakan hanya untuk operasi dalaman RKAT dan tidak dijual kepada pihak ketiga.</li>
+                            <li>Akses maklumat sensitif dihadkan mengikut peranan (Penghuni, AJK, Pengurus, Admin &amp; Superadmin).</li>
+                            <li>Gambar profil diperbaharui setiap 6 bulan bagi memastikan rekod penghuni sentiasa tepat dan terkini.</li>
+                        </ul>
+                    </details>
+                </div>
+
                 <button id="selfie-submit-btn" type="submit" disabled
                         class="w-full touch-target px-5 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold text-sm transition cursor-pointer disabled:cursor-not-allowed">
                     Simpan Gambar &amp; Masuk Sistem
@@ -76,6 +96,27 @@
         </section>
 
         <script>
+        let hasSelectedSelfie = false;
+
+        function updateSelfieSubmitState() {
+            const btn = document.getElementById('selfie-submit-btn');
+            const pdpa = document.getElementById('pdpa-consent-checkbox');
+            const ready = hasSelectedSelfie && Boolean(pdpa?.checked);
+            if (btn) btn.disabled = !ready;
+
+            const status = document.getElementById('selfie-status-text');
+            if (!status) return;
+            if (hasSelectedSelfie && !pdpa?.checked) {
+                status.textContent = 'Gambar dipilih. Sila tandakan pengesahan PDPA di bawah.';
+                status.classList.remove('text-slate-500', 'text-emerald-700');
+                status.classList.add('text-amber-700', 'font-semibold');
+            } else if (ready) {
+                status.textContent = 'Sedia! Ketik Simpan Gambar & Masuk Sistem.';
+                status.classList.remove('text-slate-500', 'text-amber-700');
+                status.classList.add('text-emerald-700', 'font-semibold');
+            }
+        }
+
         function openSelfiePicker(useCamera) {
             const input = document.getElementById('selfie-avatar-input');
             if (!input) return;
@@ -103,14 +144,8 @@
             };
             reader.readAsDataURL(file);
 
-            const status = document.getElementById('selfie-status-text');
-            if (status) {
-                status.textContent = 'Gambar dipilih. Ketik Simpan Gambar & Masuk Sistem.';
-                status.classList.remove('text-slate-500');
-                status.classList.add('text-emerald-700', 'font-semibold');
-            }
-            const btn = document.getElementById('selfie-submit-btn');
-            if (btn) btn.disabled = false;
+            hasSelectedSelfie = true;
+            updateSelfieSubmitState();
         }
         </script>
     @else
@@ -238,9 +273,19 @@
                             Gambar profil perlu dikemas kini
                         </span>
                     @else
-                        <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
-                            Sah sehingga {{ $user->photoExpiresAt()?->format('d/m/Y') }}
-                        </span>
+                        <div class="flex flex-wrap gap-1.5 mt-1.5">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                                Sah sehingga {{ $user->photoExpiresAt()?->format('d/m/Y') }}
+                            </span>
+                            @if($user->pdpa_accepted_at)
+                                <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                                    PDPA Disahkan {{ $user->pdpa_accepted_at->timezone('Asia/Kuala_Lumpur')->format('d/m/Y') }}
+                                </span>
+                            @endif
+                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800">
+                                Log Masuk Terakhir: {{ $user->last_login_at ? $user->last_login_at->timezone('Asia/Kuala_Lumpur')->format('d/m/Y H:i') : 'Sesi semasa' }}
+                            </span>
+                        </div>
                     @endif
                 </div>
             </div>
