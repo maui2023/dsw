@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\FamilyMember;
 use App\Models\User;
+use App\Services\GeminiPhotoVerifier;
 use App\Services\MediaStorageHelper;
 use App\Services\PhoneNormalizer;
 use Illuminate\Http\RedirectResponse;
@@ -101,10 +102,26 @@ class ProfileController extends Controller
         }
 
         $newAvatarPath = null;
-        if ($request->hasFile('avatar')) {
-            $newAvatarPath = $request->file('avatar')->store('avatars', 'public');
-        } elseif (! empty($validated['avatar_data'])) {
-            $newAvatarPath = MediaStorageHelper::storeBase64Image($validated['avatar_data'], 'avatars');
+        $hasUploadedAvatar = $request->hasFile('avatar');
+        $hasBase64Avatar = ! $hasUploadedAvatar && ! empty($validated['avatar_data']);
+
+        if ($hasUploadedAvatar || $hasBase64Avatar) {
+            $verifier = app(GeminiPhotoVerifier::class);
+            $check = $hasUploadedAvatar
+                ? $verifier->verifyUploadedFile($request->file('avatar'))
+                : $verifier->verifyBase64DataUrl($validated['avatar_data']);
+
+            if (! $check['ok']) {
+                return back()->withInput($request->except(['avatar', 'avatar_data']))->withErrors([
+                    'avatar' => $check['reason'] ?? 'Gambar profil tidak melepasi semakan. Sila ambil gambar selfie wajah seorang sahaja.',
+                ]);
+            }
+
+            if ($hasUploadedAvatar) {
+                $newAvatarPath = $request->file('avatar')->store('avatars', 'public');
+            } else {
+                $newAvatarPath = MediaStorageHelper::storeBase64Image($validated['avatar_data'], 'avatars');
+            }
         }
 
         if ($wasOwnExpired && ! $newAvatarPath) {
@@ -189,10 +206,26 @@ class ProfileController extends Controller
         ]);
 
         $photoPath = null;
-        if ($request->hasFile('photo')) {
-            $photoPath = $request->file('photo')->store('family', 'public');
-        } elseif (! empty($validated['photo_data'])) {
-            $photoPath = MediaStorageHelper::storeBase64Image($validated['photo_data'], 'family');
+        $hasUploadedPhoto = $request->hasFile('photo');
+        $hasBase64Photo = ! $hasUploadedPhoto && ! empty($validated['photo_data']);
+
+        if ($hasUploadedPhoto || $hasBase64Photo) {
+            $verifier = app(GeminiPhotoVerifier::class);
+            $check = $hasUploadedPhoto
+                ? $verifier->verifyUploadedFile($request->file('photo'))
+                : $verifier->verifyBase64DataUrl($validated['photo_data']);
+
+            if (! $check['ok']) {
+                return back()->withInput($request->except(['photo', 'photo_data']))->withErrors([
+                    'photo' => $check['reason'] ?? 'Gambar ahli keluarga tidak melepasi semakan. Sila guna gambar wajah seorang sahaja.',
+                ]);
+            }
+
+            if ($hasUploadedPhoto) {
+                $photoPath = $request->file('photo')->store('family', 'public');
+            } else {
+                $photoPath = MediaStorageHelper::storeBase64Image($validated['photo_data'], 'family');
+            }
         }
 
         $dateOfBirth = ! empty($validated['date_of_birth'])
@@ -234,10 +267,26 @@ class ProfileController extends Controller
         ]);
 
         $newPhotoPath = null;
-        if ($request->hasFile('photo')) {
-            $newPhotoPath = $request->file('photo')->store('family', 'public');
-        } elseif (! empty($validated['photo_data'])) {
-            $newPhotoPath = MediaStorageHelper::storeBase64Image($validated['photo_data'], 'family');
+        $hasUploadedPhoto = $request->hasFile('photo');
+        $hasBase64Photo = ! $hasUploadedPhoto && ! empty($validated['photo_data']);
+
+        if ($hasUploadedPhoto || $hasBase64Photo) {
+            $verifier = app(GeminiPhotoVerifier::class);
+            $check = $hasUploadedPhoto
+                ? $verifier->verifyUploadedFile($request->file('photo'))
+                : $verifier->verifyBase64DataUrl($validated['photo_data']);
+
+            if (! $check['ok']) {
+                return back()->withErrors([
+                    'photo' => $check['reason'] ?? 'Gambar ahli keluarga tidak melepasi semakan. Sila guna gambar wajah seorang sahaja.',
+                ]);
+            }
+
+            if ($hasUploadedPhoto) {
+                $newPhotoPath = $request->file('photo')->store('family', 'public');
+            } else {
+                $newPhotoPath = MediaStorageHelper::storeBase64Image($validated['photo_data'], 'family');
+            }
         }
 
         if (! $newPhotoPath) {

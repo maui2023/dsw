@@ -44,4 +44,11 @@ return [
         'timeout' => (int) env('WASAPLA_TIMEOUT', 15),
     ],
 
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'photo_check_enabled' => filter_var(env('GEMINI_PHOTO_CHECK_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'decision_model' => env('GEMINI_DECISION_MODEL', 'gemini-decision-2'),
+        'timeout' => (int) env('GEMINI_TIMEOUT', 20),
+    ],
+
 ];

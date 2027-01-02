@@ -197,6 +197,110 @@
         </form>
     </section>
 
+    {{-- Gemini API Photo Verification Status & Test Panel --}}
+    @php
+        $gemCfg = $geminiConfig ?? [];
+        $gemCheck = session('gemini_check');
+        $gemPhotoTest = session('gemini_photo_test');
+        $gemActive = (bool) ($gemCfg['active'] ?? false);
+    @endphp
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base font-bold text-slate-900">Semakan Gambar Profil AI (Gemini API)</h3>
+                    @if($gemActive)
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">AKTIF</span>
+                    @elseif(! ($gemCfg['enabled'] ?? true))
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">DIMATIKAN</span>
+                    @else
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">BELUM DIKONFIGURASI</span>
+                    @endif
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Menapis gambar kosong, bukan manusia, kabur, atau lebih daripada seorang semasa muat naik gambar profil &amp; ahli keluarga.</p>
+            </div>
+            <form method="POST" action="{{ route('superadmin.gemini.check') }}">
+                @csrf
+                <button type="submit" class="touch-target inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold transition cursor-pointer">
+                    Semak Sambungan Gemini
+                </button>
+            </form>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-slate-500 font-medium">API Key Gemini</div>
+                <div class="mt-1 font-semibold {{ ($gemCfg['has_api_key'] ?? false) ? 'text-emerald-700' : 'text-rose-700' }}">
+                    {{ ($gemCfg['has_api_key'] ?? false) ? 'Ditetapkan' : 'Belum ditetapkan (.env)' }}
+                </div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-slate-500 font-medium">Model Decisions API</div>
+                <div class="font-mono text-slate-800 mt-1 break-all">{{ $gemCfg['model'] ?? 'gemini-decision-2' }}</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-slate-500 font-medium">Status Semakan</div>
+                <div class="mt-1 font-semibold {{ ($gemCfg['enabled'] ?? true) ? 'text-emerald-700' : 'text-slate-600' }}">
+                    {{ ($gemCfg['enabled'] ?? true) ? 'Dihidupkan (GEMINI_PHOTO_CHECK_ENABLED=true)' : 'Dimatikan' }}
+                </div>
+            </div>
+        </div>
+
+        @if($gemCheck)
+            <div class="rounded-xl border p-4 text-sm {{ $gemCheck['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900' }}">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold">
+                        {{ $gemCheck['success'] ? 'Gemini API Bersambung & Sedia Digunakan' : 'Sambungan Gemini API Gagal' }}
+                    </div>
+                    <div class="text-xs opacity-80">
+                        Disemak: {{ $gemCheck['checked_at'] ?? '-' }}
+                        @if(! is_null($gemCheck['latency_ms'] ?? null))
+                            &bull; {{ $gemCheck['latency_ms'] }} ms
+                        @endif
+                    </div>
+                </div>
+                @if(! empty($gemCheck['error']))
+                    <p class="text-xs mt-1.5">{{ $gemCheck['error'] }}</p>
+                @endif
+            </div>
+        @endif
+
+        @if($gemPhotoTest)
+            <div class="rounded-xl border p-4 text-sm space-y-2 {{ $gemPhotoTest['ok'] ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900' }}">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold">
+                        {{ $gemPhotoTest['ok'] ? 'LULUS — Gambar Profil Sah (Seorang & Jelas)' : 'DITOLAK — ' . ($gemPhotoTest['reason'] ?? $gemPhotoTest['code']) }}
+                    </div>
+                    @if(! is_null($gemPhotoTest['latency_ms'] ?? null))
+                        <span class="text-xs opacity-80">{{ $gemPhotoTest['latency_ms'] }} ms</span>
+                    @endif
+                </div>
+                @if(! empty($gemPhotoTest['details']))
+                    @php $gd = $gemPhotoTest['details']; @endphp
+                    <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                        <span>Bilangan Wajah: <strong class="uppercase">{{ $gd['person_count'] ?? '-' }}</strong></span>
+                        <span>Manusia Sebenar: <strong>{{ isset($gd['is_real_photo']) ? round($gd['is_real_photo'] * 100) . '%' : '-' }}</strong></span>
+                        <span>Wajah Jelas: <strong>{{ isset($gd['face_clear']) ? round($gd['face_clear'] * 100) . '%' : '-' }}</strong></span>
+                        <span>Blank/Rosak: <strong>{{ isset($gd['is_blank_or_unusable']) ? round($gd['is_blank_or_unusable'] * 100) . '%' : '-' }}</strong></span>
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('superadmin.gemini.test-photo') }}" enctype="multipart/form-data"
+              class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end gap-3">
+            @csrf
+            <div class="flex-1 min-w-0">
+                <label for="test_photo" class="block text-xs font-medium text-slate-700 mb-1">Uji Semakan Gambar (Selfie / Berdua / Objek / Blank)</label>
+                <input id="test_photo" name="test_photo" type="file" accept="image/*" required
+                       class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-800 hover:file:bg-slate-200">
+            </div>
+            <button type="submit" class="touch-target rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold py-2 px-4 transition cursor-pointer shrink-0">
+                Uji Gambar Ini
+            </button>
+        </form>
+    </section>
+
     {{-- Donut Charts Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {{-- Donut 1: Unit Occupancy --}}

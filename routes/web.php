@@ -11,6 +11,7 @@ use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SecurityLogController;
 use App\Http\Controllers\SetiausahaController;
+use App\Http\Controllers\SuperadminGeminiController;
 use App\Http\Controllers\SuperadminRkatController;
 use App\Http\Controllers\SuperadminWasaplaController;
 use App\Http\Controllers\WasaplaWebhookController;
@@ -128,6 +129,12 @@ Route::middleware('auth')->group(function () {
             Route::post('/superadmin/wasapla/test-send', [SuperadminWasaplaController::class, 'testSend'])
                 ->middleware('throttle:10,1')
                 ->name('superadmin.wasapla.test-send');
+            Route::post('/superadmin/gemini/check', [SuperadminGeminiController::class, 'check'])
+                ->middleware('throttle:20,1')
+                ->name('superadmin.gemini.check');
+            Route::post('/superadmin/gemini/test-photo', [SuperadminGeminiController::class, 'testPhoto'])
+                ->middleware('throttle:10,1')
+                ->name('superadmin.gemini.test-photo');
         });
     });
 });

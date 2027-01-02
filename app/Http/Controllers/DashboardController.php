@@ -12,6 +12,7 @@ use App\Models\PollVote;
 use App\Models\Rkat;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\GeminiPhotoVerifier;
 use App\Services\WasaplaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -370,6 +371,7 @@ class DashboardController extends Controller
             'blocks' => $blocks,
             'analytics' => $analytics,
             'wasaplaConfig' => app(WasaplaService::class)->configSummary(),
+            'geminiConfig' => app(GeminiPhotoVerifier::class)->configSummary(),
             'viewMode' => 'superadmin',
         ]);
     }

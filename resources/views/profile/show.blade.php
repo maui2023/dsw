@@ -65,7 +65,7 @@
                 </div>
 
                 <p id="selfie-status-text" class="text-xs text-slate-500">
-                    Ambil selfie menggunakan kamera depan atau pilih gambar yang jelas.
+                    Ambil selfie menggunakan kamera depan atau pilih gambar yang jelas (<strong>seorang sahaja</strong> — bukan berdua, objek atau gelap).
                 </p>
 
                 {{-- PDPA Consent Checkbox --}}
@@ -267,7 +267,7 @@
                         @if($user->rank_grade) &bull; {{ $user->rank_grade }} @endif
                         @if($user->military_ic_no) &bull; {{ $user->military_ic_no }} @endif
                     </p>
-                    <p class="text-[11px] text-slate-500 mt-1">Ketik gambar profil untuk buka kamera atau pilih dari galeri.</p>
+                    <p class="text-[11px] text-slate-500 mt-1">Ketik gambar profil untuk buka kamera atau pilih dari galeri (disemak AI: seorang sahaja &amp; wajah jelas).</p>
                     @if($user->ownPhotoExpired())
                         <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
                             Gambar profil perlu dikemas kini
@@ -620,7 +620,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dobInput && dobInput.value) {
         updateCalculatedAge(dobInput);
     }
-    @if($errors->hasAny(['name', 'relationship', 'date_of_birth', 'ic_number', 'occupation', 'phone', 'photo', 'photo_data']))
+    @if($errors->hasAny(['name', 'relationship', 'date_of_birth', 'ic_number', 'occupation', 'phone']) || ($errors->has('photo') && old('name')))
         openAddFamilyModal();
     @endif
 });
